@@ -18,6 +18,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # The runner kills processes left over when a job ends, identified by this
+  # variable. That killed podman's conmon and pasta helpers, leaving the
+  # containers orphaned with no published port. Blank it so they survive.
+  RUNNER_TRACKING_ID: ""
   COMPOSE_PROJECT_NAME: omatko-glosuj
   # `podman compose` would otherwise pick a Docker Compose plugin, which needs
   # the Docker API socket.
