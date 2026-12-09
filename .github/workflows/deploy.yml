@@ -35,7 +35,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build, migrate and start
-        run: podman compose up -d --build --remove-orphans
+        # --force-recreate: compose keeps a running container when only the image changed
+        run: podman compose up -d --build --force-recreate --remove-orphans
 
       - name: Prune old images
         run: podman image prune -f
