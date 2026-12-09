@@ -12,16 +12,11 @@ export default getViteConfig({
       $components: `${src}/components`,
     },
   },
-  ssr: {
-    external: ["bun:sqlite"],
-  },
   test: {
     include: ["src/**/*.{test,spec}.{ts,js}"],
+    // The first test in a file boots PGlite (WASM Postgres) and migrates.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     exclude: ["dist", "node_modules"],
-    server: {
-      deps: {
-        external: ["bun:sqlite"],
-      },
-    },
   },
 });

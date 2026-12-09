@@ -6,7 +6,7 @@ import {
   type Type,
 } from "$lib/domain/presentation";
 import type { Category } from "$lib/domain/vote";
-import type { DrizzleDb } from "$db/index";
+import type { DrizzleDb } from "$db/types";
 
 const CATEGORIES_BY_TYPE: Record<Type, readonly [Category, Category]> = {
   [presentationType.TALK]: ["t_1", "t_2"],

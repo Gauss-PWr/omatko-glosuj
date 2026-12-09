@@ -1,7 +1,6 @@
 import { assert, test as baseTest, describe, expect } from "vitest";
-import { createDb, type DrizzleDb } from "$db/index";
-import Database from "bun:sqlite";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import type { DrizzleDb } from "$db/types";
+import { createTestDb } from "$db/testing";
 import {
   users,
   slots,
@@ -29,12 +28,7 @@ const posterVote: Vote = {
   score: 3,
 };
 
-function setupDb(): DrizzleDb {
-  return createDb(new Database());
-}
-
 async function migrateAndSeed(db: DrizzleDb, votingEndsAt: Date | null) {
-  migrate(db, { migrationsFolder: "drizzle" });
   await db.insert(users).values({
     accessCodeHash: encode("user-1"),
     role: "attendee",
@@ -79,7 +73,7 @@ async function eventKinds(db: DrizzleDb) {
 
 export const test = baseTest
   .extend("db", async () => {
-    const db = setupDb();
+    const db = await createTestDb();
     await migrateAndSeed(db, new Date(Date.now() + 86_400_000));
     return db;
   })
@@ -257,7 +251,7 @@ describe("vote service", () => {
   });
 
   test("null votingEndsAt means voting is open", async () => {
-    const db = setupDb();
+    const db = await createTestDb();
     await migrateAndSeed(db, null);
     const voteService = new VoteService(db);
     assert((await voteService.vote(USER_ID, talkVote)).ok);

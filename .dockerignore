@@ -1,0 +1,10 @@
+node_modules
+dist
+.astro
+.git
+.env
+.env.*
+data
+logs
+junit.xml
+bun-dependencies.tar.gz

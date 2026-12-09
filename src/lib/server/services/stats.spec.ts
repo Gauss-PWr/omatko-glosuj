@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { and, eq } from "drizzle-orm";
-import Database from "bun:sqlite";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
-import { createDb, type DrizzleDb } from "$db/index";
+import type { DrizzleDb } from "$db/types";
+import { createTestDb } from "$db/testing";
 import { presentations, users, voteEvents, votes } from "$db/schema";
 import { StatsService } from "./stats";
 
@@ -10,8 +9,7 @@ let db: DrizzleDb;
 let stats: StatsService;
 
 beforeEach(async () => {
-  db = createDb(new Database());
-  migrate(db, { migrationsFolder: "drizzle" });
+  db = await createTestDb();
   await db.insert(users).values([
     { accessCodeHash: Buffer.from([1]), role: "attendee" },
     { accessCodeHash: Buffer.from([2]), role: "attendee" },
