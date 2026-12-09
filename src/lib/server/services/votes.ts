@@ -6,8 +6,8 @@ import {
   type Vote,
 } from "$lib/domain/vote";
 import { presentationType } from "$lib/domain/presentation";
-import type { DrizzleDb, DrizzleTx } from "$db/index";
-import { and, eq } from "drizzle-orm";
+import type { DrizzleDb, DrizzleTx } from "$db/types";
+import { and, eq, sql } from "drizzle-orm";
 import { Err, Ok, type Result } from "$lib/core/result";
 import {
   picks,
@@ -36,11 +36,12 @@ export class VoteService {
   constructor(private readonly db: DrizzleDb) {}
 
   async vote(userId: number, vote: Vote): Promise<VoteResult> {
-    return this.db.transaction((tx) => {
-      const open = this.requireVotingOpen(tx);
+    return this.db.transaction(async (tx) => {
+      await this.lockUser(tx, userId);
+      const open = await this.requireVotingOpen(tx);
       if (!open.ok) return open;
 
-      const presentation = this.findPresentation(tx, vote.presentationId);
+      const presentation = await this.findPresentation(tx, vote.presentationId);
       if (!presentation) return invalid("presentation not found");
       if (presentation.type !== categoryPresentationType(vote.category))
         return invalid("category does not match presentation type");
@@ -49,7 +50,7 @@ export class VoteService {
 
       if (presentation.type === presentationType.TALK) {
         if (presentation.slotId === null) return invalid("talk has no slot");
-        this.pick(
+        await this.pick(
           tx,
           userId,
           { id: vote.presentationId, slotId: presentation.slotId },
@@ -57,7 +58,7 @@ export class VoteService {
         );
       }
 
-      const prev = tx
+      const [prev] = await tx
         .select({ score: votes.score })
         .from(votes)
         .where(
@@ -66,18 +67,17 @@ export class VoteService {
             eq(votes.presentationId, vote.presentationId),
             eq(votes.category, vote.category),
           ),
-        )
-        .get();
+        );
 
-      tx.insert(votes)
+      await tx
+        .insert(votes)
         .values({ userId, ...vote, updatedAt: now })
         .onConflictDoUpdate({
           target: [votes.userId, votes.presentationId, votes.category],
           set: { score: vote.score, updatedAt: now },
-        })
-        .run();
+        });
 
-      this.log(tx, {
+      await this.log(tx, {
         userId,
         kind: EventKind.SCORE_CAST,
         presentationId: vote.presentationId,
@@ -93,17 +93,18 @@ export class VoteService {
   }
 
   async pickTalk(userId: number, presentationId: number): Promise<VoteResult> {
-    return this.db.transaction((tx) => {
-      const open = this.requireVotingOpen(tx);
+    return this.db.transaction(async (tx) => {
+      await this.lockUser(tx, userId);
+      const open = await this.requireVotingOpen(tx);
       if (!open.ok) return open;
 
-      const talk = this.findPresentation(tx, presentationId);
+      const talk = await this.findPresentation(tx, presentationId);
       if (!talk) return invalid("presentation not found");
       if (talk.type !== presentationType.TALK)
         return invalid("only talks can be picked");
       if (talk.slotId === null) return invalid("talk has no slot");
 
-      this.pick(
+      await this.pick(
         tx,
         userId,
         { id: presentationId, slotId: talk.slotId },
@@ -118,11 +119,12 @@ export class VoteService {
     presentationId: number,
     category: Category,
   ): Promise<VoteResult> {
-    return this.db.transaction((tx) => {
-      const open = this.requireVotingOpen(tx);
+    return this.db.transaction(async (tx) => {
+      await this.lockUser(tx, userId);
+      const open = await this.requireVotingOpen(tx);
       if (!open.ok) return open;
 
-      const removed = tx
+      const [removed] = await tx
         .delete(votes)
         .where(
           and(
@@ -131,11 +133,10 @@ export class VoteService {
             eq(votes.category, category),
           ),
         )
-        .returning({ score: votes.score })
-        .get();
+        .returning({ score: votes.score });
 
       if (removed) {
-        this.log(tx, {
+        await this.log(tx, {
           userId,
           kind: EventKind.VOTE_WITHDRAWN,
           presentationId,
@@ -154,17 +155,18 @@ export class VoteService {
     userId: number,
     presentationId: number,
   ): Promise<VoteResult> {
-    return this.db.transaction((tx) => {
-      const open = this.requireVotingOpen(tx);
+    return this.db.transaction(async (tx) => {
+      await this.lockUser(tx, userId);
+      const open = await this.requireVotingOpen(tx);
       if (!open.ok) return open;
 
-      const talk = this.findPresentation(tx, presentationId);
+      const talk = await this.findPresentation(tx, presentationId);
       if (!talk) return invalid("presentation not found");
       if (talk.type !== presentationType.TALK)
         return invalid("only talks can be picked");
       if (talk.slotId === null) return invalid("talk has no slot");
 
-      const removed = tx
+      const [removed] = await tx
         .delete(picks)
         .where(
           and(
@@ -173,13 +175,12 @@ export class VoteService {
             eq(picks.presentationId, presentationId),
           ),
         )
-        .returning({ slotId: picks.slotId })
-        .get();
+        .returning({ slotId: picks.slotId });
       if (!removed) return Ok();
 
       const now = new Date();
-      this.dropScores(tx, userId, presentationId, talk.slotId, now);
-      this.log(tx, {
+      await this.dropScores(tx, userId, presentationId, talk.slotId, now);
+      await this.log(tx, {
         userId,
         kind: EventKind.TALK_UNPICKED,
         presentationId,
@@ -195,14 +196,15 @@ export class VoteService {
     userId: number,
     presentationId: number,
   ): Promise<VoteResult> {
-    return this.db.transaction((tx) => {
-      const open = this.requireVotingOpen(tx);
+    return this.db.transaction(async (tx) => {
+      await this.lockUser(tx, userId);
+      const open = await this.requireVotingOpen(tx);
       if (!open.ok) return open;
 
-      const presentation = this.findPresentation(tx, presentationId);
+      const presentation = await this.findPresentation(tx, presentationId);
       if (!presentation) return invalid("presentation not found");
 
-      this.dropScores(
+      await this.dropScores(
         tx,
         userId,
         presentationId,
@@ -228,10 +230,10 @@ export class VoteService {
     return this.db.select().from(picks).where(eq(picks.userId, userId));
   }
 
-  private requireVotingOpen(tx: DrizzleTx): VoteResult {
-    const settings = tx.query.appSettings
-      .findFirst({ columns: { votingEndsAt: true } })
-      .sync();
+  private async requireVotingOpen(tx: DrizzleTx): Promise<VoteResult> {
+    const settings = await tx.query.appSettings.findFirst({
+      columns: { votingEndsAt: true },
+    });
     if (!settings) throw new Error("app_settings row is missing.");
 
     // null deadline = voting open with no end scheduled
@@ -241,34 +243,50 @@ export class VoteService {
     return Ok();
   }
 
-  private findPresentation(tx: DrizzleTx, id: number) {
-    return tx.query.presentations
-      .findFirst({ where: { id }, columns: { type: true, slotId: true } })
-      .sync();
+  /** Serializes one user's ballot mutations until the transaction ends. */
+  private async lockUser(tx: DrizzleTx, userId: number): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(${userId}::bigint)`);
   }
 
-  private pick(tx: DrizzleTx, userId: number, talk: Talk, now: Date): void {
-    const current = tx
+  private findPresentation(tx: DrizzleTx, id: number) {
+    return tx.query.presentations.findFirst({
+      where: { id },
+      columns: { type: true, slotId: true },
+    });
+  }
+
+  private async pick(
+    tx: DrizzleTx,
+    userId: number,
+    talk: Talk,
+    now: Date,
+  ): Promise<void> {
+    const [current] = await tx
       .select({ presentationId: picks.presentationId })
       .from(picks)
-      .where(and(eq(picks.userId, userId), eq(picks.slotId, talk.slotId)))
-      .get();
+      .where(and(eq(picks.userId, userId), eq(picks.slotId, talk.slotId)));
 
     if (current?.presentationId === talk.id) return;
 
     if (current) {
-      this.dropScores(tx, userId, current.presentationId, talk.slotId, now);
+      await this.dropScores(
+        tx,
+        userId,
+        current.presentationId,
+        talk.slotId,
+        now,
+      );
     }
 
-    tx.insert(picks)
+    await tx
+      .insert(picks)
       .values({ userId, slotId: talk.slotId, presentationId: talk.id })
       .onConflictDoUpdate({
         target: [picks.userId, picks.slotId],
         set: { presentationId: talk.id },
-      })
-      .run();
+      });
 
-    this.log(tx, {
+    await this.log(tx, {
       userId,
       kind: EventKind.TALK_PICKED,
       presentationId: talk.id,
@@ -277,23 +295,22 @@ export class VoteService {
     });
   }
 
-  private dropScores(
+  private async dropScores(
     tx: DrizzleTx,
     userId: number,
     presentationId: number,
     slotId: number | null,
     now: Date,
-  ): void {
-    const dropped = tx
+  ): Promise<void> {
+    const dropped = await tx
       .delete(votes)
       .where(
         and(eq(votes.userId, userId), eq(votes.presentationId, presentationId)),
       )
-      .returning({ category: votes.category, score: votes.score })
-      .all();
+      .returning({ category: votes.category, score: votes.score });
 
     for (const v of dropped) {
-      this.log(tx, {
+      await this.log(tx, {
         userId,
         kind: EventKind.VOTE_WITHDRAWN,
         presentationId,
@@ -305,7 +322,7 @@ export class VoteService {
     }
   }
 
-  private log(tx: DrizzleTx, event: NewVoteEventRow): void {
-    tx.insert(voteEvents).values(event).run();
+  private async log(tx: DrizzleTx, event: NewVoteEventRow): Promise<void> {
+    await tx.insert(voteEvents).values(event);
   }
 }

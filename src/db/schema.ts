@@ -1,32 +1,34 @@
 import {
-  blob,
+  bytea,
   index,
   integer,
+  pgTable,
   primaryKey,
-  sqliteTable,
   text,
-} from "drizzle-orm/sqlite-core";
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { type Category, type VoteEvent } from "../lib/domain/vote";
 import type { Role, UserEvent } from "../lib/domain/user";
 import type { Type, Track } from "../lib/domain/presentation";
+// Millisecond-precision instants, read and written as `Date`.
+const ts = (name: string) =>
+  timestamp(name, { mode: "date", withTimezone: true });
 const role = text("role").$type<Role>().notNull();
 
-export const users = sqliteTable("users", {
-  id: integer().primaryKey({ autoIncrement: true }),
-  accessCodeHash: blob("access_code_hash", { mode: "buffer" }).notNull(),
+export const users = pgTable("users", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  accessCodeHash: bytea("access_code_hash").notNull(),
   role,
 });
 
-export const slots = sqliteTable("slots", {
-  id: integer().primaryKey({ autoIncrement: true }),
-  timestampStart: integer("timestamp_start", {
-    mode: "timestamp_ms",
-  }).notNull(),
-  timestampEnd: integer("timestamp_end", { mode: "timestamp_ms" }).notNull(),
+export const slots = pgTable("slots", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
+  timestampStart: ts("timestamp_start").notNull(),
+  timestampEnd: ts("timestamp_end").notNull(),
 });
 
-export const presentations = sqliteTable("presentations", {
-  id: integer().primaryKey({ autoIncrement: true }),
+export const presentations = pgTable("presentations", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
   type: text("type").$type<Type>().notNull(),
   slotId: integer("slot_id").references(() => slots.id),
   track: text("track").$type<Track>(),
@@ -36,7 +38,7 @@ export const presentations = sqliteTable("presentations", {
 });
 
 // Current state: which talk a user attends in a slot. One row per (user, slot).
-export const picks = sqliteTable(
+export const picks = pgTable(
   "picks",
   {
     userId: integer("user_id")
@@ -53,7 +55,7 @@ export const picks = sqliteTable(
 );
 
 // Current state: one score per (user, presentation, category). Withdrawn = row deleted.
-export const votes = sqliteTable(
+export const votes = pgTable(
   "votes",
   {
     userId: integer("user_id")
@@ -64,16 +66,16 @@ export const votes = sqliteTable(
       .references(() => presentations.id),
     category: text("category").$type<Category>().notNull(),
     score: integer("score").notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: ts("updated_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.presentationId, t.category] })],
 );
 
 // Append-only log for behaviour analysis. Never read on the voting path.
-export const voteEvents = sqliteTable(
+export const voteEvents = pgTable(
   "vote_events",
   {
-    id: integer().primaryKey({ autoIncrement: true }),
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
     userId: integer("user_id")
       .notNull()
       .references(() => users.id),
@@ -85,7 +87,7 @@ export const voteEvents = sqliteTable(
     category: text("category").$type<Category>(),
     score: integer("score"),
     prevScore: integer("prev_score"),
-    at: integer("at", { mode: "timestamp_ms" }).notNull(),
+    at: ts("at").notNull(),
   },
   (t) => [
     index("vote_events_at").on(t.at),
@@ -93,24 +95,24 @@ export const voteEvents = sqliteTable(
   ],
 );
 
-export const appSettings = sqliteTable("app_settings", {
-  votingEndsAt: integer("voting_ends_at", { mode: "timestamp_ms" }),
+export const appSettings = pgTable("app_settings", {
+  votingEndsAt: ts("voting_ends_at"),
 });
 
-export const appEvents = sqliteTable("app_events", {
-  id: integer().primaryKey({ autoIncrement: true }),
+export const appEvents = pgTable("app_events", {
+  id: integer().primaryKey().generatedAlwaysAsIdentity(),
   userId: integer("user_id").references(() => users.id),
   event: text("event").$type<UserEvent>().notNull(),
-  timestamp: integer("timestamp", { mode: "timestamp_ms" }).notNull(),
+  timestamp: ts("timestamp").notNull(),
 });
 
-export const sessions = sqliteTable("sessions", {
-  tokenHash: blob("token_hash", { mode: "buffer" }).primaryKey(),
+export const sessions = pgTable("sessions", {
+  tokenHash: bytea("token_hash").primaryKey(),
   userId: integer("user_id")
     .notNull()
     .references(() => users.id),
   role,
-  expiresAt: integer({ mode: "timestamp_ms" }).notNull(),
+  expiresAt: ts("expires_at").notNull(),
 });
 
 export type UserRow = typeof users.$inferSelect;

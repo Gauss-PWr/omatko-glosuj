@@ -1,0 +1,47 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Re-seed talks/slots from data/schedule.json (WIPES votes and picks)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  COMPOSE_PROJECT_NAME: omatko-glosuj
+  POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+
+jobs:
+  deploy:
+    name: Build and restart containers
+    # Self-hosted runner on omatko.pwr.edu.pl (needs Docker)
+    runs-on: self-hosted
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build, migrate and start
+        run: docker compose up -d --build --remove-orphans
+
+      - name: Seed schedule (manual only)
+        if: inputs.seed
+        run: |
+          docker run --rm \
+            --network "${COMPOSE_PROJECT_NAME}_default" \
+            -e DATABASE_URL="postgres://omatko:${POSTGRES_PASSWORD}@db:5432/omatko" \
+            -v "$PWD:/app" -w /app \
+            oven/bun:1.4.2 \
+            sh -c "bun install --frozen-lockfile --ignore-scripts && bun scripts/seed-content.ts"
+
+      - name: Prune old images
+        run: docker image prune -f

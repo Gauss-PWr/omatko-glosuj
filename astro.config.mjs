@@ -14,7 +14,7 @@ export default defineConfig({
   integrations: [svelte()],
 
   vite: {
-    envPrefix: ["PUBLIC_", "DATABASE_"],
+    envPrefix: ["PUBLIC_"],
     plugins: [tailwindcss()],
   },
 });

@@ -1,15 +1,10 @@
 import { assert, test as baseTest, describe } from "vitest";
-import { createDb, type DrizzleDb } from "$db/index";
-import Database from "bun:sqlite";
-import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import type { DrizzleDb } from "$db/types";
+import { createTestDb } from "$db/testing";
 import type { User } from "$lib/domain/user";
 import { users, sessions } from "$db/schema";
 import { Auth, encode } from "./auth";
 import * as ApiError from "$lib/api/errors";
-
-function setupDb(): DrizzleDb {
-  return createDb(new Database());
-}
 
 const user: User = {
   accessCode: "user-1",
@@ -32,7 +27,6 @@ const EXPIRED = "expired-token";
 const usersMock = [user, staff, admin];
 
 async function migrateAndInsert(db: DrizzleDb) {
-  migrate(db, { migrationsFolder: "drizzle" });
   await db.insert(users).values(
     usersMock.map((usr) => ({
       accessCodeHash: encode(usr.accessCode),
@@ -57,7 +51,7 @@ async function migrateAndInsert(db: DrizzleDb) {
 
 export const test = baseTest
   .extend("db", async () => {
-    const db = setupDb();
+    const db = await createTestDb();
     await migrateAndInsert(db);
     return db;
   })

@@ -2,8 +2,7 @@ import { role } from "$lib/domain/user";
 import { authService } from "$lib/server";
 
 export type StatsAccess =
-  | { authorized: true }
-  | { authorized: false; status: 401 | 403 };
+  { authorized: true } | { authorized: false; status: 401 | 403 };
 
 export async function authorizeStats(token?: string): Promise<StatsAccess> {
   if (!token) return { authorized: false, status: 401 };
