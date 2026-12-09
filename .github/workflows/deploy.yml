@@ -32,8 +32,9 @@ env:
 jobs:
   deploy:
     name: Build and restart containers
-    # Self-hosted runner on omatko.pwr.edu.pl (needs Podman and podman-compose)
-    runs-on: self-hosted
+    # The runner on omatko.pwr.edu.pl, labelled `omatko-glosuj` (needs Podman and
+    # podman-compose). Other runners in the org must not pick this job up.
+    runs-on: [self-hosted, omatko-glosuj]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
