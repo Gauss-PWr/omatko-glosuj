@@ -41,19 +41,23 @@ The app is served under `https://omatko.pwr.edu.pl/glosuj/` (`base: "/glosuj"` i
 
 ### Containers
 
-`docker-compose.yml` (run with Podman) runs three services on the server: `db` (Postgres, data in
-the `pgdata` volume), `migrate` (applies `drizzle/` migrations, then exits) and
-`app` (the Bun server, published on `127.0.0.1:4321`).
+`docker-compose.yml` (run with Podman) defines `db` (Postgres, data in the
+`pgdata` volume) and `app` (the Bun server, published on `127.0.0.1:4321`).
 
-```sh
-echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env   # first time only
-podman compose up -d --build   # rebuilds, migrates, restarts the app
-```
+Merging to `main` deploys through `.github/workflows/deploy.yml` on the
+self-hosted runner. A deploy never touches the database container: it makes
+sure `db` is up and healthy, rebuilds only the app image, applies migrations
+with a one-off `podman run` (the old app keeps serving, and a failed migration
+fails the job before anything is replaced), then replaces only the app
+container. It needs the `POSTGRES_PASSWORD` repository secret, which must stay
+the same once the database volume exists.
+
+Do not use `--force-recreate` with podman-compose: it also recreates `db`.
 
 Deploys never seed the database: `scripts/seed-content.ts` is for local
 development only (it wipes votes and picks and adds a dev admin). Load
-production data by hand. The compose file does not publish the database port,
-so use `podman compose exec db psql -U omatko` for inspection and imports.
+production data by hand. The database port is not published, so use
+`podman exec -it omatko-glosuj_db_1 psql -U omatko` for inspection and imports.
 
 ### Reverse proxy
 

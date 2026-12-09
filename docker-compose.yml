@@ -16,27 +16,19 @@ services:
       timeout: 3s
       retries: 10
 
-  migrate:
-    build: .
-    command: ["bun", "scripts/migrate.ts"]
-    environment: &app-env
-      DATABASE_URL: postgres://omatko:${POSTGRES_PASSWORD}@db:5432/omatko
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: "no"
-
   app:
     build: .
+    image: localhost/omatko-glosuj-app:latest
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      DATABASE_URL: postgres://omatko:${POSTGRES_PASSWORD}@db:5432/omatko
     ports:
       - "127.0.0.1:4321:4321"
     volumes:
       - applogs:/app/logs
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      db:
+        condition: service_healthy
 
 volumes:
   pgdata:
