@@ -1,11 +1,11 @@
-FROM oven/bun:1.4.2 AS build
+FROM docker.io/oven/bun:1.4.2 AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN bun run build
 
-FROM oven/bun:1.4.2-slim AS runtime
+FROM docker.io/oven/bun:1.4.2-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4321
 COPY package.json bun.lock ./
