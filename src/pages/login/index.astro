@@ -1,7 +1,6 @@
 ---
 import { actions, isInputError } from "astro:actions";
 import { url } from "$lib/url";
-import { Image } from "astro:assets";
 import { authService } from "$lib/server";
 import Layout from "../../layouts/Layout.astro";
 import logo from "../../assets/logo.webp";
@@ -30,10 +29,13 @@ const error = result?.error ? errorMessage(result.error) : undefined;
   <main class="relative flex min-h-dvh items-center justify-center p-6">
     <section class="theme-surface w-full max-w-md p-8">
       <div class="mb-8 flex flex-col items-center text-center">
-        <Image
-          src={logo}
+        {/* Plain <img>: the /_image endpoint re-fetches the asset from the
+            public hostname, which the container cannot reach behind the proxy. */}
+        <img
+          src={logo.src}
           alt="Logo OMatKo"
-          width={320}
+          width={logo.width}
+          height={logo.height}
           class="h-auto w-64 max-w-full"
           loading="eager"
         />
