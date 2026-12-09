@@ -19,6 +19,10 @@ concurrency:
 
 env:
   COMPOSE_PROJECT_NAME: omatko-glosuj
+  # `podman compose` would otherwise pick a Docker Compose plugin, which needs
+  # the Docker API socket.
+  PODMAN_COMPOSE_PROVIDER: podman-compose
+  PODMAN_COMPOSE_WARNING_LOGS: "false"
   POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
 
 jobs:
