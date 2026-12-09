@@ -6,7 +6,7 @@ The app uses PostgreSQL. Start a local database, apply migrations and seed it:
 
 ```sh
 cp .env.example .env
-docker compose -f docker-compose.dev.yml up -d
+podman compose -f docker-compose.dev.yml up -d
 bun install
 bun scripts/migrate.ts
 bun run db:seed
@@ -41,18 +41,18 @@ The app is served under `https://omatko.pwr.edu.pl/glosuj/` (`base: "/glosuj"` i
 
 ### Containers
 
-`docker-compose.yml` runs three services on the server: `db` (Postgres, data in
+`docker-compose.yml` (run with Podman) runs three services on the server: `db` (Postgres, data in
 the `pgdata` volume), `migrate` (applies `drizzle/` migrations, then exits) and
 `app` (the Bun server, published on `127.0.0.1:4321`).
 
 ```sh
 echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env   # first time only
-docker compose up -d --build   # rebuilds, migrates, restarts the app
+podman compose up -d --build   # rebuilds, migrates, restarts the app
 ```
 
 To seed the schedule on a fresh database, run the seed script from a checkout
 with `DATABASE_URL` pointing at the database. The compose file does not publish
-the database port, so use `docker compose exec db psql -U omatko` for inspection.
+the database port, so use `podman compose exec db psql -U omatko` for inspection.
 
 ### Reverse proxy
 

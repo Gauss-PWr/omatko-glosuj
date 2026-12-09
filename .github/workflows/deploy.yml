@@ -24,24 +24,24 @@ env:
 jobs:
   deploy:
     name: Build and restart containers
-    # Self-hosted runner on omatko.pwr.edu.pl (needs Docker)
+    # Self-hosted runner on omatko.pwr.edu.pl (needs Podman and podman-compose)
     runs-on: self-hosted
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
       - name: Build, migrate and start
-        run: docker compose up -d --build --remove-orphans
+        run: podman compose up -d --build --remove-orphans
 
       - name: Seed schedule (manual only)
         if: inputs.seed
         run: |
-          docker run --rm \
+          podman run --rm \
             --network "${COMPOSE_PROJECT_NAME}_default" \
             -e DATABASE_URL="postgres://omatko:${POSTGRES_PASSWORD}@db:5432/omatko" \
             -v "$PWD:/app" -w /app \
-            oven/bun:1.4.2 \
+            docker.io/oven/bun:1.4.2 \
             sh -c "bun install --frozen-lockfile --ignore-scripts && bun scripts/seed-content.ts"
 
       - name: Prune old images
-        run: docker image prune -f
+        run: podman image prune -f

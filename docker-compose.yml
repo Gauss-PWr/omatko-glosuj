@@ -2,7 +2,7 @@
 # proxies /glosuj/ to 127.0.0.1:4321 (see README).
 services:
   db:
-    image: postgres:18-alpine
+    image: docker.io/library/postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: omatko
