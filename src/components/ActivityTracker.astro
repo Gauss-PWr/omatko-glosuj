@@ -1,0 +1,54 @@
+---
+// Reports when this page goes to the foreground or background, so staff can
+// see who is using the app (/stats/aktywnosc). Rendered only for signed-in
+// pages; see src/pages/api/activity.ts.
+---
+
+<script>
+  import { url } from "$lib/url";
+  import type { UserEvent } from "$lib/domain/user";
+
+  // Keep in step with HEARTBEAT_MS in src/lib/server/services/activity.ts.
+  const HEARTBEAT_MS = 2 * 60_000;
+  const endpoint = url("/api/activity");
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let last: UserEvent | undefined;
+
+  function send(event: UserEvent) {
+    // A repeated `background` (hidden, then pagehide) adds nothing.
+    if (event === "background" && last === "background") return;
+    last = event;
+    // keepalive lets the request finish while the page is being hidden or
+    // unloaded; failures are ignored, activity is best effort.
+    fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+      keepalive: true,
+      credentials: "same-origin",
+    }).catch(() => {});
+  }
+
+  function update() {
+    clearInterval(heartbeat);
+    if (document.visibilityState === "visible") {
+      send("foreground");
+      // A phone may kill a background tab without another event, so a
+      // foreground user is only "in the app" while heartbeats keep coming.
+      heartbeat = setInterval(() => send("foreground"), HEARTBEAT_MS);
+    } else {
+      send("background");
+    }
+  }
+
+  document.addEventListener("visibilitychange", update);
+  // Also on bfcache restores and leaving the page.
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) update();
+  });
+  window.addEventListener("pagehide", () => {
+    clearInterval(heartbeat);
+    send("background");
+  });
+  update();
+</script>

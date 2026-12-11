@@ -51,10 +51,15 @@
 
     const events = new EventSource(url("/api/stats/events"));
     events.addEventListener("refresh", () => void refreshSnapshot());
+    // Pages whose data does not come from votes (e.g. /stats/aktywnosc) ask
+    // for a refresh themselves.
+    const onRequest = () => void refreshSnapshot();
+    window.addEventListener("stats:refresh", onRequest);
 
     return () => {
       stopped = true;
       events.close();
+      window.removeEventListener("stats:refresh", onRequest);
     };
   });
 </script>

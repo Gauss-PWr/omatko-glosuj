@@ -99,12 +99,20 @@ export const appSettings = pgTable("app_settings", {
   votingEndsAt: ts("voting_ends_at"),
 });
 
-export const appEvents = pgTable("app_events", {
-  id: integer().primaryKey().generatedAlwaysAsIdentity(),
-  userId: integer("user_id").references(() => users.id),
-  event: text("event").$type<UserEvent>().notNull(),
-  timestamp: ts("timestamp").notNull(),
-});
+// Append-only log of app visibility (foreground/background) per user.
+export const appEvents = pgTable(
+  "app_events",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    userId: integer("user_id").references(() => users.id),
+    event: text("event").$type<UserEvent>().notNull(),
+    timestamp: ts("timestamp").notNull(),
+  },
+  (t) => [
+    index("app_events_user_timestamp").on(t.userId, t.timestamp),
+    index("app_events_timestamp").on(t.timestamp),
+  ],
+);
 
 export const sessions = pgTable("sessions", {
   tokenHash: bytea("token_hash").primaryKey(),
