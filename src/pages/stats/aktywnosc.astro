@@ -1,0 +1,300 @@
+---
+import { url } from "$lib/url";
+import { authorizeStats } from "$lib/server/stats-access";
+import { activityService } from "$lib/server";
+import {
+  ACTIVE_WINDOW_MS,
+  BACKGROUND_WINDOW_MS,
+  BUCKET_MINUTES,
+  type ActivityState,
+  type RoleCounts,
+} from "$lib/server/services/activity";
+import type { Role } from "$lib/domain/user";
+import Layout from "../../layouts/Layout.astro";
+
+const access = await authorizeStats(Astro.cookies.get("omatko-token")?.value);
+if (!access.authorized) {
+  return Astro.redirect(url(access.status === 401 ? "/login" : "/"));
+}
+
+const now = new Date();
+const { counts, timeline, recent } = await activityService.overview(now);
+
+const roleLabel: Record<Role, string> = {
+  attendee: "uczestnicy",
+  staff: "sztab",
+  admin: "admini",
+};
+const roleName: Record<Role, string> = {
+  attendee: "Uczestnik",
+  staff: "Sztab",
+  admin: "Admin",
+};
+const minutes = (ms: number) => Math.round(ms / 60_000);
+const tiles: { state: ActivityState; label: string; hint: string }[] = [
+  {
+    state: "active",
+    label: "W aplikacji",
+    hint: `aplikacja na ekranie, sygnał w ostatnich ${minutes(ACTIVE_WINDOW_MS)} min`,
+  },
+  {
+    state: "background",
+    label: "W tle",
+    hint: `zminimalizowana w ostatnich ${minutes(BACKGROUND_WINDOW_MS)} min`,
+  },
+  { state: "inactive", label: "Nieaktywni", hint: "dawniej" },
+  { state: "never", label: "Nie otworzyli", hint: "brak żadnego sygnału" },
+];
+
+const total = (c: RoleCounts) => c.attendee + c.staff + c.admin;
+const breakdown = (c: RoleCounts) =>
+  (Object.keys(roleLabel) as Role[])
+    .filter((r) => c[r] > 0)
+    .map((r) => `${roleLabel[r]}: ${c[r]}`)
+    .join(" · ");
+
+const zone = { timeZone: "Europe/Warsaw" } as const;
+const clock = (d: Date) =>
+  d.toLocaleTimeString("pl-PL", {
+    ...zone,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+const clockSeconds = (d: Date) =>
+  d.toLocaleTimeString("pl-PL", {
+    ...zone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+const bucketEnd = (d: Date) => new Date(d.getTime() + BUCKET_MINUTES * 60_000);
+
+const peak = Math.max(1, ...timeline.map((b) => b.users));
+const last = timeline.at(-1);
+// One x-axis label per hour.
+// Warsaw is a whole number of hours off UTC, so UTC minutes find full hours.
+const isHour = (d: Date) => d.getUTCMinutes() === 0;
+const warsawHour = (d: Date) =>
+  Number(d.toLocaleTimeString("pl-PL", { ...zone, hour: "2-digit" }));
+---
+
+<Layout title="Aktywność użytkowników · OMatKo!!!">
+  <main class="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:pt-8">
+    <a
+      class="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-o-blue transition-colors hover:text-cyan-700"
+      href={url("/stats")}
+    >
+      <span aria-hidden="true">←</span>
+      Wszystkie statystyki
+    </a>
+
+    <header class="mb-7 mt-4">
+      <p class="text-sm font-bold tracking-wide text-o-blue">
+        OMatKo!!! · 2026
+      </p>
+      <h1 class="text-3xl font-bold tracking-tight text-[color:var(--ink)]">
+        Aktywność użytkowników
+      </h1>
+      <p class="mt-1 text-sm text-[color:var(--muted-ink)]">
+        Na podstawie tego, czy aplikacja jest na ekranie czy w tle. Odświeża się
+        co 30 s · stan na {clockSeconds(now)}.
+      </p>
+    </header>
+
+    <section
+      aria-label="Stan teraz"
+      class="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4"
+    >
+      {tiles.map(({ state, label, hint }) => (
+        <article class="theme-surface p-4">
+          <p class="text-xs font-semibold uppercase tracking-wide text-[color:var(--muted-ink)]">
+            {label}
+          </p>
+          <p class="mt-2 text-2xl font-bold tabular-nums">
+            {total(counts[state])}
+          </p>
+          <p class="mt-1 text-xs text-[color:var(--muted-ink)]">
+            {breakdown(counts[state]) || hint}
+          </p>
+          {breakdown(counts[state]) && (
+            <p class="text-xs text-[color:var(--muted-ink)]">{hint}</p>
+          )}
+        </article>
+      ))}
+    </section>
+
+    <section aria-labelledby="timeline-heading" class="theme-surface mb-8 p-5">
+      <h2 id="timeline-heading" class="text-lg font-semibold">
+        Użytkownicy w aplikacji
+      </h2>
+      <p class="text-sm text-[color:var(--muted-ink)]">
+        Liczba osób z aplikacją na ekranie w każdych {BUCKET_MINUTES} minutach,
+        ostatnie 12 godzin.
+      </p>
+
+      <div
+        class="activity-chart mt-6"
+        role="img"
+        aria-label={`Wykres: najwięcej ${peak} osób w aplikacji w ciągu ${BUCKET_MINUTES} minut; teraz ${last?.users ?? 0}.`}
+      >
+        <div class="relative h-40 border-b border-[color:var(--line)]">
+          <div
+            class="absolute inset-x-0 top-0 border-t border-dashed border-[color:var(--line)]"
+            aria-hidden="true"
+          >
+            <span class="absolute -top-2.5 left-0 bg-[var(--surface)] pr-1 text-xs tabular-nums text-[color:var(--muted-ink)]">
+              {peak}
+            </span>
+          </div>
+          <div class="absolute inset-0 flex items-end gap-[2px] pl-7">
+            {timeline.map((b, i) => (
+              <div
+                class="activity-slot group relative flex h-full flex-1 items-end justify-center outline-none"
+                tabindex="0"
+                aria-label={`${clock(b.start)}–${clock(bucketEnd(b.start))}: ${b.users} os.`}
+              >
+                {b.users > 0 && (
+                  <div
+                    class="activity-bar w-full max-w-6 rounded-t-[4px]"
+                    style={`height: ${(b.users / peak) * 100}%`}
+                  />
+                )}
+                {i === timeline.length - 1 && (
+                  <span
+                    class="absolute text-xs font-semibold tabular-nums text-[color:var(--ink)]"
+                    style={`bottom: calc(${(b.users / peak) * 100}% + 4px)`}
+                  >
+                    {b.users}
+                  </span>
+                )}
+                <div
+                  role="tooltip"
+                  class="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-md bg-[var(--ink)] px-2 py-1 text-xs text-[var(--surface)] shadow group-hover:block group-focus:block"
+                >
+                  {clock(b.start)}–{clock(bucketEnd(b.start))} ·{" "}
+                  <strong class="tabular-nums">{b.users}</strong> os.
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div
+          class="relative mt-1 flex gap-[2px] pl-7 text-xs text-[color:var(--muted-ink)]"
+          aria-hidden="true"
+        >
+          {timeline.map((b) => (
+            <span class="relative flex-1">
+              {isHour(b.start) && (
+                <span
+                  class:list={[
+                    "absolute left-0 -translate-x-1/2 tabular-nums",
+                    // Every 3 hours on phones, every hour from sm up.
+                    warsawHour(b.start) % 3 !== 0 && "hidden sm:inline",
+                  ]}
+                >
+                  {clock(b.start)}
+                </span>
+              )}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <details class="mt-8 text-sm">
+        <summary class="cursor-pointer font-semibold text-o-blue">
+          Pokaż jako tabelę
+        </summary>
+        <table class="mt-3 w-full max-w-sm text-left tabular-nums">
+          <thead class="text-xs text-[color:var(--muted-ink)]">
+            <tr>
+              <th class="py-1 font-semibold">Przedział</th>
+              <th class="py-1 text-right font-semibold">Osoby w aplikacji</th>
+            </tr>
+          </thead>
+          <tbody>
+            {timeline.toReversed().map((b) => (
+              <tr class="border-t border-[color:var(--line)]">
+                <td class="py-1">
+                  {clock(b.start)}–{clock(bucketEnd(b.start))}
+                </td>
+                <td class="py-1 text-right">{b.users}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <section aria-labelledby="recent-heading" class="theme-surface p-5">
+      <h2 id="recent-heading" class="text-lg font-semibold">
+        Ostatnie zmiany
+      </h2>
+      <p class="text-sm text-[color:var(--muted-ink)]">
+        Kto otworzył lub zminimalizował aplikację. Użytkownicy są anonimowi:
+        widać tylko numer i rolę.
+      </p>
+      {recent.length === 0 ? (
+        <p class="mt-4 rounded-[9px] bg-[var(--hover-tint)] px-3 py-4 text-sm text-[color:var(--muted-ink)]">
+          Brak zdarzeń w ostatnich 12 godzinach.
+        </p>
+      ) : (
+        <ol class="mt-4 divide-y divide-[color:var(--line)] text-sm">
+          {recent.map((r) => (
+            <li class="flex items-center gap-3 py-2">
+              <span class="w-16 shrink-0 tabular-nums text-[color:var(--muted-ink)]">
+                {clockSeconds(r.at)}
+              </span>
+              <span class="w-28 shrink-0 font-semibold">
+                #{r.userId}
+                <span class="font-normal text-[color:var(--muted-ink)]">
+                  {" "}
+                  · {roleName[r.role]}
+                </span>
+              </span>
+              <span>
+                {r.event === "foreground" ? (
+                  <>
+                    <span aria-hidden="true">▲</span> otworzył(a) aplikację
+                  </>
+                ) : (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      class="text-[color:var(--muted-ink)]"
+                    >
+                      ▽
+                    </span>{" "}
+                    przeszedł(-ła) do tła
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  </main>
+</Layout>
+
+<style>
+  .activity-bar {
+    background-color: #0897a1;
+  }
+  :global(html.dark) .activity-bar {
+    background-color: #14adb8;
+  }
+  .activity-slot:hover .activity-bar,
+  .activity-slot:focus-visible .activity-bar {
+    filter: brightness(1.15);
+  }
+  .activity-slot:focus-visible {
+    box-shadow: 0 0 0 2px var(--color-o-blue);
+    border-radius: 4px;
+  }
+</style>
+
+<script>
+  // Activity is not driven by votes, so ask LiveStatsSnapshot to re-render
+  // this page on a timer; it swaps <main> in place.
+  setInterval(() => window.dispatchEvent(new Event("stats:refresh")), 30_000);
+</script>

@@ -20,7 +20,7 @@ export type User = z.infer<typeof User>;
 export const userEvent = {
   FOREGROUND: "foreground",
   BACKGROUND: "background",
-};
+} as const;
 
 export const userEventSchema = z.enum(userEvent);
 
