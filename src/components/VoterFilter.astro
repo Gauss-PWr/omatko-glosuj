@@ -1,0 +1,52 @@
+---
+import {
+  VOTER_GROUPS,
+  VOTER_GROUP_LABEL,
+  toggleVoterGroup,
+  voterGroupsParam,
+  type VoterGroup,
+} from "$lib/domain/voter-group";
+
+interface Props {
+  groups: readonly VoterGroup[];
+  /** Page path without a query; the filter is kept in `?g=`. */
+  path: string;
+}
+
+const { groups, path } = Astro.props;
+
+function hrefFor(group: VoterGroup): string {
+  const param = voterGroupsParam(toggleVoterGroup(groups, group));
+  return param === null ? path : `${path}?g=${param}`;
+}
+---
+
+<div
+  class="flex flex-wrap items-center gap-2"
+  role="group"
+  aria-label="Czyje głosy liczyć"
+>
+  <span class="text-xs font-semibold uppercase tracking-wide text-[color:var(--muted-ink)]">
+    Głosy:
+  </span>
+  {VOTER_GROUPS.map((group) => {
+    const on = groups.includes(group);
+    return (
+      <a
+        href={hrefFor(group)}
+        aria-current={on ? "true" : undefined}
+        class:list={[
+          "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors",
+          on
+            ? "border-o-blue bg-o-blue/15 text-[color:var(--ink)]"
+            : "border-[color:var(--line)] text-[color:var(--muted-ink)] hover:border-o-blue",
+        ]}
+      >
+        <span aria-hidden="true" class="w-3 text-center text-xs">
+          {on ? "✓" : ""}
+        </span>
+        {VOTER_GROUP_LABEL[group]}
+      </a>
+    );
+  })}
+</div>

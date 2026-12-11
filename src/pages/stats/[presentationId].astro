@@ -1,11 +1,17 @@
 ---
 import { renderInline, renderMarkdown } from "$lib/markup";
-import type { Category } from "$lib/domain/vote";
 import { url } from "$lib/url";
 import type { Type } from "$lib/domain/presentation";
 import { authorizeStats } from "$lib/server/stats-access";
 import { statsService } from "$lib/server";
+import {
+  VOTER_GROUP_LABEL,
+  parseVoterGroups,
+  withVoterGroups,
+} from "$lib/domain/voter-group";
+import { categoryLabel } from "$lib/stats-labels";
 import Layout from "../../layouts/Layout.astro";
+import VoterFilter from "../../components/VoterFilter.astro";
 
 const access = await authorizeStats(Astro.cookies.get("omatko-token")?.value);
 if (!access.authorized) {
@@ -17,25 +23,14 @@ if (!Number.isSafeInteger(presentationId) || presentationId < 0) {
   return Astro.redirect(url("/stats"));
 }
 
-const stats = await statsService.getPresentationStats(presentationId);
+const groups = parseVoterGroups(Astro.url.searchParams.get("g"));
+const stats = await statsService.getPresentationStats(presentationId, groups);
 if (!stats) Astro.response.status = 404;
 
 const typeLabel: Record<Type, string> = {
   talk: "Referat",
   poster: "Plakat",
 };
-
-function categoryLabel(category: Category): string {
-  switch (category) {
-    case "t_1":
-    case "p_1":
-      return "Merytoryka";
-    case "t_2":
-      return "Forma";
-    case "p_2":
-      return "Estetyka";
-  }
-}
 
 function formatScore(score: number | null): string {
   return score === null ? "–" : score.toFixed(2);
@@ -57,11 +52,21 @@ const categoryStats = stats?.categories.map((category) => ({
   <main class="mx-auto max-w-4xl px-4 pb-12 pt-6 sm:pt-8">
     <a
       class="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-o-blue transition-colors hover:text-cyan-700"
-      href={url("/stats")}
+      href={withVoterGroups(url("/stats"), groups)}
     >
       <span aria-hidden="true">←</span>
       Wszystkie statystyki
     </a>
+
+    {stats && (
+      <div class="mt-4">
+        <VoterFilter {groups} path={url(`/stats/${presentationId}`)} />
+        <p class="mt-2 text-xs text-[color:var(--muted-ink)]">
+          Uwzględnione głosy:{" "}
+          {groups.map((g) => VOTER_GROUP_LABEL[g].toLowerCase()).join(", ")}.
+        </p>
+      </div>
+    )}
 
     {stats ? (
       <>

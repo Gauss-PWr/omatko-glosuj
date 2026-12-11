@@ -1,0 +1,52 @@
+---
+import { renderInline } from "$lib/markup";
+import { url } from "$lib/url";
+import { categoryLabel, number } from "$lib/stats-labels";
+import { withVoterGroups, type VoterGroup } from "$lib/domain/voter-group";
+import type { LeaderboardEntry } from "$lib/server/services/stats";
+
+interface Props {
+  entries: LeaderboardEntry[];
+  groups: readonly VoterGroup[];
+}
+
+const { entries, groups } = Astro.props;
+---
+
+<ol class="divide-y divide-zinc-100 dark:divide-zinc-700">
+  {entries.map((entry, index) => (
+    <li class="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+      <span class="w-6 shrink-0 text-sm font-bold tabular-nums text-[color:var(--muted-ink)]">
+        {index + 1}.
+      </span>
+      <div class="min-w-0 flex-1">
+        <a
+          class="block truncate font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
+          href={withVoterGroups(url(`/stats/${entry.presentationId}`), groups)}
+          set:html={renderInline(entry.title)}
+        />
+        <p class="truncate text-sm text-[color:var(--muted-ink)]">
+          {entry.author}
+        </p>
+        <p class="truncate text-xs text-[color:var(--muted-ink)]">
+          {categoryLabel(entry.categoryScores[0].category)}{" "}
+          {entry.categoryScores[0].averageScore.toFixed(2)}·{" "}
+          {categoryLabel(entry.categoryScores[1].category)}{" "}
+          {entry.categoryScores[1].averageScore.toFixed(2)}
+        </p>
+      </div>
+      <div class="shrink-0 text-right">
+        <p class="font-bold tabular-nums">
+          {entry.score.toFixed(2)}
+          <span class="text-xs font-medium text-[color:var(--muted-ink)]">
+            {" "}
+            / 50
+          </span>
+        </p>
+        <p class="text-xs text-[color:var(--muted-ink)]">
+          {number(entry.voteCount)} ocen
+        </p>
+      </div>
+    </li>
+  ))}
+</ol>

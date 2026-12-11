@@ -1,5 +1,5 @@
-import { count, eq, max, sql } from "drizzle-orm";
-import { presentations, voteEvents, votes } from "$db/schema";
+import { and, count, eq, inArray, max, sql } from "drizzle-orm";
+import { presentations, users, voteEvents, votes } from "$db/schema";
 import {
   presentationType,
   type Track,
@@ -7,6 +7,11 @@ import {
 } from "$lib/domain/presentation";
 import type { Category } from "$lib/domain/vote";
 import type { DrizzleDb } from "$db/types";
+import {
+  VOTER_GROUPS,
+  rolesOfGroups,
+  type VoterGroup,
+} from "$lib/domain/voter-group";
 
 const CATEGORIES_BY_TYPE: Record<Type, readonly [Category, Category]> = {
   [presentationType.TALK]: ["t_1", "t_2"],
@@ -120,7 +125,14 @@ export class StatsService {
     return result?.id ?? 0;
   }
 
-  async getOverview(): Promise<StatsOverview> {
+  /**
+   * `groups` limits which voters count (by role); the default is everyone.
+   * Presentation totals are not affected.
+   */
+  async getOverview(
+    groups: readonly VoterGroup[] = VOTER_GROUPS,
+  ): Promise<StatsOverview> {
+    const voterRoles = inArray(users.role, rolesOfGroups(groups));
     const [presentationTotals] = await this.db
       .select({ presentationCount: count() })
       .from(presentations);
@@ -134,7 +146,9 @@ export class StatsService {
         ),
         totalVotes: count(),
       })
-      .from(votes);
+      .from(votes)
+      .innerJoin(users, eq(users.id, votes.userId))
+      .where(voterRoles);
 
     const groupedVotes = await this.db
       .select({
@@ -149,6 +163,8 @@ export class StatsService {
       })
       .from(presentations)
       .innerJoin(votes, eq(votes.presentationId, presentations.id))
+      .innerJoin(users, eq(users.id, votes.userId))
+      .where(voterRoles)
       .groupBy(presentations.id, votes.category);
 
     const presentationsById = new Map<number, GroupedPresentationVotes>();
@@ -223,6 +239,7 @@ export class StatsService {
 
   async getPresentationStats(
     presentationId: number,
+    groups: readonly VoterGroup[] = VOTER_GROUPS,
   ): Promise<PresentationStats | null> {
     const [presentation] = await this.db
       .select({
@@ -246,7 +263,13 @@ export class StatsService {
         voteCount: count(),
       })
       .from(votes)
-      .where(eq(votes.presentationId, presentationId))
+      .innerJoin(users, eq(users.id, votes.userId))
+      .where(
+        and(
+          eq(votes.presentationId, presentationId),
+          inArray(users.role, rolesOfGroups(groups)),
+        ),
+      )
       .groupBy(votes.category, votes.score);
 
     const rawAverages = new Map<Category, number | null>();

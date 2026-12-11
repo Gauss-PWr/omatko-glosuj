@@ -3,6 +3,8 @@ import * as z from "zod";
 export const role = {
   ATTENDEE: "attendee",
   STAFF: "staff",
+  /** Event helpers ("Pomoc"): staff-level access, counted apart from staff. */
+  HELPER: "helper",
   ADMIN: "admin",
 } as const;
 

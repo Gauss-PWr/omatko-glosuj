@@ -110,5 +110,6 @@ export class Auth {
 const rolePowerMap: Record<Role, number> = {
   admin: 0,
   staff: 1,
+  helper: 1,
   attendee: 2,
 };

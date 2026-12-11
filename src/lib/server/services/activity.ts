@@ -24,7 +24,12 @@ export type ActivityOverview = {
   recent: { userId: number; role: Role; event: UserEvent; at: Date }[];
 };
 
-const emptyRoles = (): RoleCounts => ({ attendee: 0, staff: 0, admin: 0 });
+const emptyRoles = (): RoleCounts => ({
+  attendee: 0,
+  staff: 0,
+  helper: 0,
+  admin: 0,
+});
 
 export function activityState(
   last: { event: UserEvent; at: Date } | undefined,

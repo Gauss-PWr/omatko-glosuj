@@ -23,11 +23,13 @@ const { counts, timeline, recent } = await activityService.overview(now);
 const roleLabel: Record<Role, string> = {
   attendee: "uczestnicy",
   staff: "sztab",
+  helper: "pomoc",
   admin: "admini",
 };
 const roleName: Record<Role, string> = {
   attendee: "Uczestnik",
   staff: "Sztab",
+  helper: "Pomoc",
   admin: "Admin",
 };
 const minutes = (ms: number) => Math.round(ms / 60_000);
@@ -46,7 +48,7 @@ const tiles: { state: ActivityState; label: string; hint: string }[] = [
   { state: "never", label: "Nie otworzyli", hint: "brak żadnego sygnału" },
 ];
 
-const total = (c: RoleCounts) => c.attendee + c.staff + c.admin;
+const total = (c: RoleCounts) => Object.values(c).reduce((a, b) => a + b, 0);
 const breakdown = (c: RoleCounts) =>
   (Object.keys(roleLabel) as Role[])
     .filter((r) => c[r] > 0)
