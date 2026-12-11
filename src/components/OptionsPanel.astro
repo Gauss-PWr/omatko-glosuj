@@ -1,15 +1,19 @@
 ---
 import SettingsPanel from "./SettingsPanel.svelte";
+import VotingControl from "./VotingControl.svelte";
 import { url } from "$lib/url";
 
 interface Props {
   canViewStats: boolean;
+  /** Passed only for admins, who may close or reopen voting. */
+  votingControl?: { open: boolean; endsAt: string | null };
 }
 
-const { canViewStats } = Astro.props;
+const { canViewStats, votingControl } = Astro.props;
 ---
 
 <div class="grid w-full gap-4 sm:grid-cols-2">
+  {votingControl && <VotingControl client:load {...votingControl} />}
   <SettingsPanel client:load />
   {canViewStats && (
     <article class="theme-surface w-full p-5">

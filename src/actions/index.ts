@@ -3,18 +3,37 @@ import { basePath } from "$lib/url";
 import { authService, votingService } from "$lib/server";
 import * as AppError from "$lib/api/errors";
 import type { ActionAPIContext } from "astro:actions";
+import type { Role } from "$lib/domain/user";
 import { z } from "astro/zod";
+import { role } from "$lib/domain/user";
+import type { VotingStatus } from "$lib/server/services/votes";
 import { getLogger } from "@logtape/logtape";
 
 export const TOKEN = "omatko-token";
 const logger = getLogger(["server", "actions"]);
 
-function requireUser(context: ActionAPIContext): { userId: number } {
+function requireUser(context: ActionAPIContext): {
+  userId: number;
+  role: Role;
+} {
   const user = context.locals.user;
   if (!user) {
     throw new ActionError({ code: "UNAUTHORIZED", message: "Zaloguj się" });
   }
   return user;
+}
+
+function requireAdmin(context: ActionAPIContext): void {
+  if (requireUser(context).role !== role.ADMIN) {
+    throw new ActionError({
+      code: "FORBIDDEN",
+      message: "Tylko administrator może zmienić stan głosowania",
+    });
+  }
+}
+
+function serializeStatus(status: VotingStatus) {
+  return { open: status.open, endsAt: status.endsAt?.toISOString() ?? null };
 }
 
 type VoteOutcome =
@@ -111,6 +130,26 @@ export const server = {
     handler: async ({ presentationId }, context) => {
       const { userId } = requireUser(context);
       return unwrapVote(await votingService.resetVotes(userId, presentationId));
+    },
+  }),
+  closeVoting: defineAction({
+    handler: async (_input, context) => {
+      requireAdmin(context);
+      const status = await votingService.closeVoting();
+      logger.info("voting closed by user {userId}", {
+        userId: context.locals.user?.userId,
+      });
+      return serializeStatus(status);
+    },
+  }),
+  reopenVoting: defineAction({
+    handler: async (_input, context) => {
+      requireAdmin(context);
+      const status = await votingService.reopenVoting();
+      logger.info("voting reopened by user {userId}", {
+        userId: context.locals.user?.userId,
+      });
+      return serializeStatus(status);
     },
   }),
 };

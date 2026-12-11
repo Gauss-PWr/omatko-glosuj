@@ -5,7 +5,6 @@
   import BallotCard from "./BallotCard.svelte";
   import type { TalkCard } from "$lib/server/schedule";
   import type { Category } from "$lib/domain/vote";
-  import { excerpt } from "$lib/excerpt";
   import { collapse, expand, ms } from "$lib/client/motion";
   import { slotPick } from "$lib/client/ballot.svelte";
 
@@ -84,7 +83,9 @@
         >
           {#snippet header()}
             <h3 class="text-base font-semibold leading-snug sm:text-lg">
-              <a href={url(`/prezentacja/${talk.id}`)}>{talk.title}</a>
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -- built by src/lib/markup.ts, which escapes raw HTML -->
+              <a href={url(`/prezentacja/${talk.id}`)}>{@html talk.titleHtml}</a
+              >
             </h3>
             <p class="text-sm">
               {#if trackLabel(talk.track)}
@@ -101,9 +102,10 @@
               <span class="font-medium">{talk.author}</span>
             </p>
           {/snippet}
-          {#if talk.abstract}
+          {#if talk.excerptHtml}
             <p class="text-sm leading-snug text-[color:var(--muted-ink)]">
-              {excerpt(talk.abstract)}
+              <!-- eslint-disable-next-line svelte/no-at-html-tags -- built by src/lib/markup.ts, which escapes raw HTML -->
+              {@html talk.excerptHtml}
             </p>
           {/if}
           <div

@@ -211,3 +211,31 @@ html[data-ballot="options"] .panel-options {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Rendered Markdown in abstracts (src/lib/markup.ts). */
+.markup > * + * {
+  margin-top: 1rem;
+}
+.markup ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.markup ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+}
+.markup a {
+  color: var(--color-o-blue);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.markup code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+/* Long display formulas scroll instead of widening the page on phones. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}

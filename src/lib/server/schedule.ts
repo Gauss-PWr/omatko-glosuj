@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "$db/index";
 import { presentations, slots } from "$db/schema";
 import type { Track } from "$lib/domain/presentation";
+import { renderExcerpt, renderInline } from "$lib/markup";
 
 export type TalkCard = {
   id: number;
@@ -9,6 +10,10 @@ export type TalkCard = {
   author: string;
   abstract: string | null;
   track: Track | null;
+  /** Title with Markdown and LaTeX rendered, as inline HTML. */
+  titleHtml: string;
+  /** One-line teaser of the abstract as inline HTML, or null without one. */
+  excerptHtml: string | null;
 };
 
 export type SlotCard = {
@@ -57,6 +62,8 @@ function toTalk(row: typeof presentations.$inferSelect): TalkCard {
     author: row.author,
     abstract: row.abstract,
     track: row.track ?? null,
+    titleHtml: renderInline(row.title),
+    excerptHtml: row.abstract ? renderExcerpt(row.abstract) : null,
   };
 }
 

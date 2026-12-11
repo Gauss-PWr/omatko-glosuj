@@ -10,6 +10,7 @@ import type { DrizzleDb, DrizzleTx } from "$db/types";
 import { and, eq, sql } from "drizzle-orm";
 import { Err, Ok, type Result } from "$lib/core/result";
 import {
+  appSettings,
   picks,
   votes,
   voteEvents,
@@ -21,6 +22,12 @@ type VoteError = AppError.VotingDisabled | AppError.VoteInvalidError;
 type VoteResult = Result<undefined, VoteError>;
 
 type Talk = { id: number; slotId: number };
+
+export type VotingStatus = {
+  open: boolean;
+  /** Deadline (past when closed), or null for open with no end. */
+  endsAt: Date | null;
+};
 
 function invalid(message: string): VoteResult {
   return Err({ code: AppError.Code.VOTE_INVALID, message });
@@ -34,6 +41,35 @@ function invalid(message: string): VoteResult {
  */
 export class VoteService {
   constructor(private readonly db: DrizzleDb) {}
+
+  async votingStatus(now = new Date()): Promise<VotingStatus> {
+    const settings = await this.db.query.appSettings.findFirst({
+      columns: { votingEndsAt: true },
+    });
+    if (!settings) throw new Error("app_settings row is missing.");
+    const endsAt = settings.votingEndsAt;
+    return { open: !endsAt || endsAt.getTime() > now.getTime(), endsAt };
+  }
+
+  /** Ends voting now: every later vote, pick or reset is refused. */
+  async closeVoting(now = new Date()): Promise<VotingStatus> {
+    await this.setVotingEndsAt(now);
+    return this.votingStatus(now);
+  }
+
+  /** Opens voting again with no deadline. */
+  async reopenVoting(): Promise<VotingStatus> {
+    await this.setVotingEndsAt(null);
+    return this.votingStatus();
+  }
+
+  private async setVotingEndsAt(votingEndsAt: Date | null): Promise<void> {
+    const updated = await this.db
+      .update(appSettings)
+      .set({ votingEndsAt })
+      .returning({ votingEndsAt: appSettings.votingEndsAt });
+    if (updated.length === 0) throw new Error("app_settings row is missing.");
+  }
 
   async vote(userId: number, vote: Vote): Promise<VoteResult> {
     return this.db.transaction(async (tx) => {
