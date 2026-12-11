@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      seed:
-        description: "Re-seed talks/slots from data/schedule.json (WIPES votes and picks)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -41,16 +36,6 @@ jobs:
 
       - name: Build, migrate and start
         run: podman compose up -d --build --remove-orphans
-
-      - name: Seed schedule (manual only)
-        if: inputs.seed
-        run: |
-          podman run --rm \
-            --network "${COMPOSE_PROJECT_NAME}_default" \
-            -e DATABASE_URL="postgres://omatko:${POSTGRES_PASSWORD}@db:5432/omatko" \
-            -v "$PWD:/app" -w /app \
-            docker.io/oven/bun:1.4.2 \
-            sh -c "bun install --frozen-lockfile --ignore-scripts && bun scripts/seed-content.ts"
 
       - name: Prune old images
         run: podman image prune -f

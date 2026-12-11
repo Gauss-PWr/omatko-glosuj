@@ -43,7 +43,7 @@ export const server = {
   login: defineAction({
     accept: "form",
     input: z.strictObject({
-      code: z.string().trim().length(6),
+      code: z.string().trim().toUpperCase().length(8),
     }),
     handler: async (input, context) => {
       const loginResult = await authService.login(input.code);
