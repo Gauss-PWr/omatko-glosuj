@@ -14,7 +14,7 @@ import {
 import { track as trackSchema } from "$lib/domain/presentation";
 import { encode } from "$lib/server/services/auth";
 
-const DEV_CODE = "123456";
+const DEV_CODE = "12345678";
 
 const talk = z.strictObject({
   track: trackSchema,

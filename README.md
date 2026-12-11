@@ -50,9 +50,10 @@ echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env   # first time only
 podman compose up -d --build   # rebuilds, migrates, restarts the app
 ```
 
-To seed the schedule on a fresh database, run the seed script from a checkout
-with `DATABASE_URL` pointing at the database. The compose file does not publish
-the database port, so use `podman compose exec db psql -U omatko` for inspection.
+Deploys never seed the database: `scripts/seed-content.ts` is for local
+development only (it wipes votes and picks and adds a dev admin). Load
+production data by hand. The compose file does not publish the database port,
+so use `podman compose exec db psql -U omatko` for inspection and imports.
 
 ### Reverse proxy
 

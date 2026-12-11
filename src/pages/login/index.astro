@@ -84,12 +84,12 @@ const error = result?.error ? errorMessage(result.error) : undefined;
             autocomplete="one-time-code"
             autocapitalize="off"
             autocorrect="off"
-            maxlength="6"
-            minlength="6"
+            maxlength="8"
+            minlength="8"
             required
             autofocus
             spellcheck="false"
-            placeholder="••••••"
+            placeholder="••••••••"
             aria-invalid={error ? "true" : undefined}
             aria-describedby={error ? "login-error" : undefined}
             class="w-full rounded-xl border border-[color:var(--line)] bg-white px-4 py-3 font-mono text-center text-2xl tracking-[0.4em] text-[color:var(--ink)] outline-none transition placeholder:tracking-[0.4em] placeholder:text-o-gray focus:border-o-blue focus:ring-4 focus:ring-o-blue/25 aria-invalid:border-o-orange dark:bg-zinc-950"
@@ -145,7 +145,7 @@ const error = result?.error ? errorMessage(result.error) : undefined;
     const scanned = decodeURIComponent(location.hash.slice(1)).trim();
     if (!scanned) return;
     history.replaceState(null, "", location.pathname + location.search);
-    if (scanned.length === 6) {
+    if (scanned.length === 8) {
       input.value = scanned;
       form.requestSubmit();
     } else {
