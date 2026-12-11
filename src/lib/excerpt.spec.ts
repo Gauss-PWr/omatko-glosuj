@@ -22,3 +22,21 @@ describe("excerpt", () => {
     expect(excerpt("   ")).toBe("");
   });
 });
+
+describe("excerpt with LaTeX", () => {
+  test("counts a formula with spaces as one word", () => {
+    expect(excerpt("niech $ u_t = \\Delta u $ oraz x", 2)).toBe(
+      "niech $ u_t = \\Delta u $…",
+    );
+  });
+
+  test("keeps suffixes glued to a formula", () => {
+    expect(excerpt("dla $n$-tej liczby", 5)).toBe("dla $n$-tej liczby");
+  });
+
+  test("flattens display math onto one line", () => {
+    expect(excerpt("wzór $$\na + b\n$$ koniec", 5)).toBe(
+      "wzór $$ a + b $$ koniec",
+    );
+  });
+});

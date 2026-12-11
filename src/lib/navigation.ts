@@ -16,7 +16,7 @@ export function buildNavigationItems(
       id: `day-${index}`,
       label: `Dzień ${index + 1}`,
     })),
-    ...(hasPosters ? [{ id: "poster", label: "Postery" }] : []),
+    ...(hasPosters ? [{ id: "poster", label: "Plakaty" }] : []),
     { id: "options", label: "Opcje" },
   ];
 

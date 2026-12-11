@@ -294,3 +294,33 @@ describe("vote service", () => {
     },
   );
 });
+
+describe("closing voting", () => {
+  test("is open while the deadline is in the future", async ({
+    voteService,
+  }) => {
+    expect((await voteService.votingStatus()).open).toBe(true);
+  });
+
+  test("closeVoting refuses later votes and picks", async ({ voteService }) => {
+    const status = await voteService.closeVoting(new Date(Date.now() - 1));
+    expect(status.open).toBe(false);
+
+    for (const result of [
+      await voteService.vote(USER_ID, talkVote),
+      await voteService.pickTalk(USER_ID, TALK_ID),
+    ]) {
+      assert(!result.ok);
+      expect(result.error.code).toBe(ApiError.Code.VOTING_DISABLED);
+    }
+  });
+
+  test("reopenVoting accepts votes again with no deadline", async ({
+    voteService,
+  }) => {
+    await voteService.closeVoting(new Date(Date.now() - 1));
+    const status = await voteService.reopenVoting();
+    expect(status).toEqual({ open: true, endsAt: null });
+    assert((await voteService.vote(USER_ID, talkVote)).ok);
+  });
+});

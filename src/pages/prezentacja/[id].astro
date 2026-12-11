@@ -3,6 +3,7 @@ import { authService } from "$lib/server";
 import { url } from "$lib/url";
 import { formatClock, loadPresentation } from "$lib/server/schedule";
 import { loadBallotState } from "$lib/server/ballot-state";
+import { renderMarkdown } from "$lib/markup";
 import Layout from "../../layouts/Layout.astro";
 import TalkBallot from "../../components/TalkBallot.svelte";
 import PosterBallot from "../../components/PosterBallot.svelte";
@@ -32,10 +33,9 @@ const trackLabel =
 const timeRange = slot
   ? `${formatClock(slot.start)} – ${formatClock(slot.end)}`
   : null;
-const paragraphs = (talk.abstract ?? "")
-  .split(/\n{2,}/)
-  .map((p) => p.trim())
-  .filter(Boolean);
+const abstractHtml = talk.abstract?.trim()
+  ? renderMarkdown(talk.abstract)
+  : null;
 ---
 
 <Layout title={`${talk.title} · OMatKo!!!`} navPanel={panel} {ballotState}>
@@ -62,9 +62,10 @@ const paragraphs = (talk.abstract ?? "")
             <span class="text-[color:var(--muted-ink)]">{timeRange}</span>
           )}
         </p>
-        <h1 class="mt-2 text-2xl font-bold leading-tight sm:text-3xl">
-          {talk.title}
-        </h1>
+        <h1
+          class="mt-2 text-2xl font-bold leading-tight sm:text-3xl"
+          set:html={talk.titleHtml}
+        />
         <p class="mt-1 text-base font-semibold text-[color:var(--muted-ink)]">
           {talk.author}
         </p>
@@ -78,12 +79,11 @@ const paragraphs = (talk.abstract ?? "")
         )}
       </header>
 
-      {paragraphs.length > 0 && (
-        <div class="mt-6 max-w-prose space-y-4 text-base leading-relaxed">
-          {paragraphs.map((p) => (
-            <p class="whitespace-pre-line">{p}</p>
-          ))}
-        </div>
+      {abstractHtml && (
+        <div
+          class="markup mt-6 max-w-prose text-base leading-relaxed"
+          set:html={abstractHtml}
+        />
       )}
 
       {parallel.length > 0 && (
@@ -97,7 +97,7 @@ const paragraphs = (talk.abstract ?? "")
               class="mt-2 block text-sm font-semibold text-o-blue underline-offset-4 hover:underline"
               href={url(`/prezentacja/${other.id}`)}
             >
-              {other.title} — {other.author} →
+              <Fragment set:html={other.titleHtml} /> — {other.author} →
             </a>
           ))}
         </aside>

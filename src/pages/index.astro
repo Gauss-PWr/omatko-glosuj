@@ -1,5 +1,5 @@
 ---
-import { authService } from "$lib/server";
+import { authService, votingService } from "$lib/server";
 import { url } from "$lib/url";
 import { loadSchedule } from "$lib/server/schedule";
 import Layout from "../layouts/Layout.astro";
@@ -16,10 +16,18 @@ const auth = token ? await authService.auth(token) : undefined;
 
 if (!auth?.ok) return Astro.redirect(url("/login"));
 const { role } = auth.value;
-const [{ days, posters }, ballotState] = await Promise.all([
+const [{ days, posters }, ballotState, votingStatus] = await Promise.all([
   loadSchedule(),
   loadBallotState(auth.value.userId),
+  votingService.votingStatus(),
 ]);
+const votingControl =
+  role === "admin"
+    ? {
+        open: votingStatus.open,
+        endsAt: votingStatus.endsAt?.toISOString() ?? null,
+      }
+    : undefined;
 
 const now = Date.now();
 const liveDay = days.findIndex((day) =>
@@ -46,6 +54,14 @@ const initialPanel = navItems.some((item) => item.id === requestedPanel)
 
 <Layout ballot={initialPanel} {ballotState}>
   <main class="relative mx-auto max-w-3xl px-4 pb-28 pt-6 sm:pt-8">
+    {!votingStatus.open && (
+      <p
+        class="mb-4 rounded-[9px] bg-o-orange/15 px-4 py-3 text-sm font-semibold"
+        role="status"
+      >
+        Głosowanie zostało zakończone. Dziękujemy za oddane głosy!
+      </p>
+    )}
     <FilterBar client:load posters={posterIndex} />
     {days.length === 0 && posters.length === 0 && (
       <p class="theme-surface p-6 text-sm text-[color:var(--muted-ink)]">
@@ -70,7 +86,7 @@ const initialPanel = navItems.some((item) => item.id === requestedPanel)
     )}
 
     <section class="ballot-panel panel-options flex-col gap-4">
-      <OptionsPanel canViewStats={role !== "attendee"} />
+      <OptionsPanel canViewStats={role !== "attendee"} {votingControl} />
     </section>
   </main>
   <BottomNav client:load items={navItems} initial={initialPanel} />

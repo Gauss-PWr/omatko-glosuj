@@ -1,4 +1,5 @@
 ---
+import { renderInline } from "$lib/markup";
 import type { Category } from "$lib/domain/vote";
 import { url } from "$lib/url";
 import type { StatsGroup } from "$lib/server/services/stats";
@@ -134,9 +135,8 @@ function number(value: number): string {
                       <a
                         class="block truncate font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
                         href={url(`/stats/${entry.presentationId}`)}
-                      >
-                        {entry.title}
-                      </a>
+                        set:html={renderInline(entry.title)}
+                      />
                       <p class="truncate text-sm text-[color:var(--muted-ink)]">
                         {entry.author}
                       </p>

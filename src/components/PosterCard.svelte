@@ -3,7 +3,6 @@
   import BallotCard from "./BallotCard.svelte";
   import type { TalkCard } from "$lib/server/schedule";
   import type { Category } from "$lib/domain/vote";
-  import { excerpt } from "$lib/excerpt";
 
   const POSTER_CATEGORIES: Category[] = ["p_1", "p_2"];
 
@@ -23,13 +22,15 @@
 >
   {#snippet header()}
     <h3 class="text-base font-semibold leading-snug sm:text-lg">
-      <a href={url(`/prezentacja/${talk.id}`)}>{talk.title}</a>
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- built by src/lib/markup.ts, which escapes raw HTML -->
+      <a href={url(`/prezentacja/${talk.id}`)}>{@html talk.titleHtml}</a>
     </h3>
     <p class="text-sm font-medium">{talk.author}</p>
   {/snippet}
-  {#if talk.abstract}
+  {#if talk.excerptHtml}
     <p class="text-sm leading-snug text-[color:var(--muted-ink)]">
-      {excerpt(talk.abstract)}
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -- built by src/lib/markup.ts, which escapes raw HTML -->
+      {@html talk.excerptHtml}
     </p>
   {/if}
   <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-4">
