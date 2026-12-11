@@ -41,18 +41,35 @@ The app is served under `https://omatko.pwr.edu.pl/glosuj/` (`base: "/glosuj"` i
 
 ### Containers
 
-`docker-compose.yml` (run with Podman) defines `db` (Postgres, data in the
-`pgdata` volume) and `app` (the Bun server, published on `127.0.0.1:4321`).
+Production runs as two compose projects (with Podman), so that deploying the app
+never restarts the database:
+
+- `docker-compose.yml`, project `omatko-glosuj`: `db` (Postgres, data in the
+  `pgdata` volume).
+- `docker-compose.app.yml`, project `omatko-glosuj-app`: `app` (the Bun server,
+  published on `127.0.0.1:4321`). It joins the database project's network and
+  reaches Postgres as `db`.
+
+podman-compose 1.3.0 stops and recreates a service and everything it depends
+on whenever its compose file changed since the containers were created, so the
+two must not share a project. Do not use `--force-recreate`.
 
 Merging to `main` deploys through `.github/workflows/deploy.yml` on the
-self-hosted runner. A deploy never touches the database container: it makes
-sure `db` is up and healthy, rebuilds only the app image, applies migrations
-with a one-off `podman run` (the old app keeps serving, and a failed migration
-fails the job before anything is replaced), then replaces only the app
-container. It needs the `POSTGRES_PASSWORD` repository secret, which must stay
-the same once the database volume exists.
+self-hosted runner. A deploy starts `db` only if it is not running and waits
+for it to be healthy, rebuilds the app image, applies migrations with a one-off
+`podman run` (the old app keeps serving, and a failed migration fails the job
+before anything is replaced), then replaces only the app container. It needs
+the `POSTGRES_PASSWORD` repository secret, which must stay the same once the
+database volume exists. A change to the `db` service is not applied by a
+deploy: recreate the database container by hand.
 
-Do not use `--force-recreate` with podman-compose: it also recreates `db`.
+First start on a new server:
+
+```sh
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env
+podman compose up -d db
+podman compose -p omatko-glosuj-app -f docker-compose.app.yml up -d --build
+```
 
 Deploys never seed the database: `scripts/seed-content.ts` is for local
 development only (it wipes votes and picks and adds a dev admin). Load

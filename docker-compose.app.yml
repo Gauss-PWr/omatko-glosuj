@@ -1,0 +1,25 @@
+# Production app, run as the `omatko-glosuj-app` compose project. It joins the
+# database project's network and reaches Postgres as `db`. nginx runs on the
+# host and proxies /glosuj/ to 127.0.0.1:4321 (see README).
+#   podman compose -p omatko-glosuj-app -f docker-compose.app.yml up -d
+services:
+  app:
+    build: .
+    image: localhost/omatko-glosuj-app:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://omatko:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/omatko
+    ports:
+      - "127.0.0.1:4321:4321"
+    volumes:
+      - applogs:/app/logs
+
+networks:
+  default:
+    name: omatko-glosuj_default
+    external: true
+
+volumes:
+  applogs:
+    name: omatko-glosuj_applogs
+    external: true
