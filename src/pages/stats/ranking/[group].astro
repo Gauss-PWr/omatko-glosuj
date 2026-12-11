@@ -1,0 +1,102 @@
+---
+import { url } from "$lib/url";
+import { authorizeStats } from "$lib/server/stats-access";
+import { statsService } from "$lib/server";
+import {
+  VOTER_GROUP_LABEL,
+  parseVoterGroups,
+  withVoterGroups,
+} from "$lib/domain/voter-group";
+import { GROUP_SLUGS, groupLabel, number } from "$lib/stats-labels";
+import type { StatsGroup } from "$lib/server/services/stats";
+import Layout from "../../../layouts/Layout.astro";
+import LeaderboardList from "../../../components/LeaderboardList.astro";
+import VoterFilter from "../../../components/VoterFilter.astro";
+
+const access = await authorizeStats(Astro.cookies.get("omatko-token")?.value);
+if (!access.authorized) {
+  return Astro.redirect(url(access.status === 401 ? "/login" : "/"));
+}
+
+const slug = Astro.params.group as StatsGroup;
+if (!GROUP_SLUGS.includes(slug)) {
+  return new Response("Not found", { status: 404 });
+}
+
+const groups = parseVoterGroups(Astro.url.searchParams.get("g"));
+const { leaderboards } = await statsService.getOverview(groups);
+const entries = leaderboards.find((b) => b.group === slug)?.entries ?? [];
+const selection = groups
+  .map((g) => VOTER_GROUP_LABEL[g].toLowerCase())
+  .join(", ");
+const here = url(`/stats/ranking/${slug}`);
+---
+
+<Layout title={`Ranking: ${groupLabel[slug]} · OMatKo!!!`}>
+  <main class="mx-auto max-w-3xl px-4 pb-12 pt-6 sm:pt-8">
+    <a
+      class="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-o-blue transition-colors hover:text-cyan-700"
+      href={withVoterGroups(url("/stats"), groups)}
+    >
+      <span aria-hidden="true">←</span>
+      Wszystkie statystyki
+    </a>
+
+    <header class="mb-6 mt-4">
+      <p class="text-sm font-bold tracking-wide text-o-blue">
+        OMatKo!!! · 2026
+      </p>
+      <h1 class="text-3xl font-bold tracking-tight text-[color:var(--ink)]">
+        Ranking: {groupLabel[slug]}
+      </h1>
+      <p class="mt-1 text-sm text-[color:var(--muted-ink)]">
+        Wynik ={" "}
+        {slug === "poster"
+          ? "6 × Merytoryka + 4 × Estetyka"
+          : "6 × Merytoryka + 4 × Forma"}{" "}
+        (średnie, maksymalnie 50 punktów). Przy remisie wyżej jest prezentacja z
+        większą liczbą ocen.
+      </p>
+    </header>
+
+    <nav aria-label="Kategorie" class="mb-5 flex flex-wrap gap-2">
+      {GROUP_SLUGS.map((g) => (
+        <a
+          href={withVoterGroups(url(`/stats/ranking/${g}`), groups)}
+          aria-current={g === slug ? "page" : undefined}
+          class:list={[
+            "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm font-semibold transition-colors",
+            g === slug
+              ? "border-o-blue bg-o-blue/15 text-[color:var(--ink)]"
+              : "border-[color:var(--line)] text-[color:var(--muted-ink)] hover:border-o-blue",
+          ]}
+        >
+          {groupLabel[g]}
+        </a>
+      ))}
+    </nav>
+
+    <div class="mb-6">
+      <VoterFilter {groups} path={here} />
+      <p class="mt-2 text-xs text-[color:var(--muted-ink)]">
+        Uwzględnione głosy: {selection}.
+      </p>
+    </div>
+
+    <article class="theme-surface p-5">
+      {entries.length === 0 ? (
+        <p class="rounded-[9px] bg-[var(--hover-tint)] px-3 py-4 text-sm text-[color:var(--muted-ink)]">
+          Brak prezentacji ocenionych w obu kategoriach.
+        </p>
+      ) : (
+        <>
+          <p class="mb-3 text-sm text-[color:var(--muted-ink)]">
+            {number(entries.length)}{" "}
+            {entries.length === 1 ? "prezentacja" : "prezentacji"}
+          </p>
+          <LeaderboardList {entries} {groups} />
+        </>
+      )}
+    </article>
+  </main>
+</Layout>

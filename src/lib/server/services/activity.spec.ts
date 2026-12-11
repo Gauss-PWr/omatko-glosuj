@@ -23,6 +23,7 @@ beforeEach(async () => {
     { accessCodeHash: Buffer.from([2]), role: "attendee" },
     { accessCodeHash: Buffer.from([3]), role: "staff" },
     { accessCodeHash: Buffer.from([4]), role: "admin" },
+    { accessCodeHash: Buffer.from([5]), role: "helper" },
   ]);
   activity = new ActivityService(db);
 });
@@ -64,12 +65,33 @@ describe("overview", () => {
     await activity.record(2, "foreground", ago(10 * MIN));
     await activity.record(2, "background", ago(9 * MIN));
     await activity.record(3, "foreground", ago(2 * 60 * MIN));
+    await activity.record(5, "foreground", ago(MIN));
 
     const { counts } = await activity.overview(NOW);
-    expect(counts.active).toEqual({ attendee: 1, staff: 0, admin: 0 });
-    expect(counts.background).toEqual({ attendee: 1, staff: 0, admin: 0 });
-    expect(counts.inactive).toEqual({ attendee: 0, staff: 1, admin: 0 });
-    expect(counts.never).toEqual({ attendee: 0, staff: 0, admin: 1 });
+    expect(counts.active).toEqual({
+      attendee: 1,
+      staff: 0,
+      helper: 1,
+      admin: 0,
+    });
+    expect(counts.background).toEqual({
+      attendee: 1,
+      staff: 0,
+      helper: 0,
+      admin: 0,
+    });
+    expect(counts.inactive).toEqual({
+      attendee: 0,
+      staff: 1,
+      helper: 0,
+      admin: 0,
+    });
+    expect(counts.never).toEqual({
+      attendee: 0,
+      staff: 0,
+      helper: 0,
+      admin: 1,
+    });
   });
 
   test("timeline counts distinct foreground users per 15-minute bucket", async () => {

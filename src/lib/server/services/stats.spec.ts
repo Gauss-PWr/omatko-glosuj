@@ -249,3 +249,62 @@ describe("stats service", () => {
     await expect(stats.getPresentationStats(999)).resolves.toBeNull();
   });
 });
+
+describe("filtering by voter group", () => {
+  beforeEach(async () => {
+    // User 1 stays an attendee; 2 becomes staff, 3 a helper.
+    await db.update(users).set({ role: "staff" }).where(eq(users.id, 2));
+    await db.update(users).set({ role: "helper" }).where(eq(users.id, 3));
+  });
+
+  const talkScore = (
+    overview: Awaited<ReturnType<StatsService["getOverview"]>>,
+    title: string,
+  ) =>
+    overview.leaderboards
+      .flatMap((board) => board.entries)
+      .find((entry) => entry.title === title)?.score;
+
+  test("counts only the selected groups' votes", async () => {
+    const attendees = await stats.getOverview(["attendee"]);
+    expect(attendees).toMatchObject({ participantCount: 1, totalVotes: 4 });
+    // Only user 1 rated Talk A: t_1 5, t_2 3 -> 6*5 + 4*3.
+    expect(talkScore(attendees, "Talk A")).toBe(42);
+
+    const staff = await stats.getOverview(["staff"]);
+    expect(staff).toMatchObject({ participantCount: 1, totalVotes: 3 });
+    // User 2: t_1 3, t_2 5 -> 6*3 + 4*5.
+    expect(talkScore(staff, "Talk A")).toBe(38);
+
+    const helpers = await stats.getOverview(["helper"]);
+    expect(helpers).toMatchObject({ participantCount: 1, totalVotes: 2 });
+  });
+
+  test("admins vote with staff", async () => {
+    await db.update(users).set({ role: "admin" }).where(eq(users.id, 2));
+    expect((await stats.getOverview(["staff"])).participantCount).toBe(1);
+    expect(
+      (await stats.getOverview(["attendee", "helper"])).participantCount,
+    ).toBe(2);
+  });
+
+  test("a group with no votes gives empty rankings", async () => {
+    await db.update(users).set({ role: "helper" }).where(eq(users.id, 1));
+    const staff = await stats.getOverview(["staff"]);
+    // Only user 2 (staff) is left: Talk A has both categories, others do not.
+    expect(talkScore(staff, "Talk A")).toBe(38);
+    expect(talkScore(staff, "Poster A")).toBeUndefined();
+  });
+
+  test("presentation stats follow the filter", async () => {
+    const all = await stats.getPresentationStats(1);
+    expect(all?.totalVotes).toBe(4);
+    const attendees = await stats.getPresentationStats(1, ["attendee"]);
+    expect(attendees?.totalVotes).toBe(2);
+    expect(attendees?.score).toBe(42);
+  });
+
+  test("totals of presentations ignore the filter", async () => {
+    expect((await stats.getOverview(["helper"])).presentationCount).toBe(4);
+  });
+});
