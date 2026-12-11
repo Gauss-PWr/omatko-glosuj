@@ -21,14 +21,14 @@ const { entries, groups } = Astro.props;
       </span>
       <div class="min-w-0 flex-1">
         <a
-          class="block truncate font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
+          class="block break-words font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
           href={withVoterGroups(url(`/stats/${entry.presentationId}`), groups)}
           set:html={renderInline(entry.title)}
         />
-        <p class="truncate text-sm text-[color:var(--muted-ink)]">
+        <p class="break-words text-sm text-[color:var(--muted-ink)]">
           {entry.author}
         </p>
-        <p class="truncate text-xs text-[color:var(--muted-ink)]">
+        <p class="break-words text-xs text-[color:var(--muted-ink)]">
           {categoryLabel(entry.categoryScores[0].category)}{" "}
           {entry.categoryScores[0].averageScore.toFixed(2)}·{" "}
           {categoryLabel(entry.categoryScores[1].category)}{" "}
