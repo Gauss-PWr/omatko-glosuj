@@ -34,8 +34,42 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Build, migrate and start
-        run: podman compose up -d --build --remove-orphans
+      # podman-compose never recreates a running container on its own, and
+      # `--force-recreate` also recreates the database, so each step targets
+      # one thing. A deploy rebuilds and replaces only the app container.
+      - name: Start database
+        run: |
+          podman compose up -d db
+          cid=$(podman ps -q \
+            --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
+            --filter "label=com.docker.compose.service=db")
+          for _ in $(seq 1 30); do
+            [ "$(podman inspect -f '{{.State.Health.Status}}' "$cid")" = healthy ] && exit 0
+            sleep 2
+          done
+          echo "database did not become healthy" >&2
+          exit 1
+
+      - name: Build app image
+        run: podman compose build app
+
+      # Runs while the old app keeps serving; a failed migration fails the job
+      # before anything is replaced.
+      - name: Apply migrations
+        run: |
+          podman run --rm \
+            --network "${COMPOSE_PROJECT_NAME}_default" \
+            -e DATABASE_URL="postgres://omatko:${POSTGRES_PASSWORD}@db:5432/omatko" \
+            localhost/omatko-glosuj-app:latest \
+            bun scripts/migrate.ts
+
+      - name: Replace app container
+        run: |
+          podman ps -aq \
+            --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
+            --filter "label=com.docker.compose.service=app" \
+            | xargs -r podman rm -f
+          podman compose up -d app
 
       - name: Prune old images
         run: podman image prune -f
