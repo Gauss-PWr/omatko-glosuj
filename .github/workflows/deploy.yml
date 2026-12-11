@@ -18,6 +18,7 @@ env:
   # containers orphaned with no published port. Blank it so they survive.
   RUNNER_TRACKING_ID: ""
   COMPOSE_PROJECT_NAME: omatko-glosuj
+  APP_PROJECT: omatko-glosuj-app
   # `podman compose` would otherwise pick a Docker Compose plugin, which needs
   # the Docker API socket.
   PODMAN_COMPOSE_PROVIDER: podman-compose
@@ -34,15 +35,22 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      # podman-compose never recreates a running container on its own, and
-      # `--force-recreate` also recreates the database, so each step targets
-      # one thing. A deploy rebuilds and replaces only the app container.
+      # podman-compose 1.3.0 stops and recreates a service and everything it
+      # depends on whenever the compose file changed since its containers were
+      # created. So the database is its own project (docker-compose.yml) that a
+      # deploy only starts when it is not running, and the app is a separate
+      # project (docker-compose.app.yml) that a deploy rebuilds and replaces.
       - name: Start database
         run: |
-          podman compose up -d db
-          cid=$(podman ps -q \
-            --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
-            --filter "label=com.docker.compose.service=db")
+          db() {
+            podman ps -q \
+              --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
+              --filter "label=com.docker.compose.service=db" "$@"
+          }
+          if [ -z "$(db --filter status=running)" ]; then
+            podman compose up -d db
+          fi
+          cid=$(db)
           for _ in $(seq 1 30); do
             [ "$(podman inspect -f '{{.State.Health.Status}}' "$cid")" = healthy ] && exit 0
             sleep 2
@@ -51,7 +59,7 @@ jobs:
           exit 1
 
       - name: Build app image
-        run: podman compose build app
+        run: podman compose -p "$APP_PROJECT" -f docker-compose.app.yml build app
 
       # Runs while the old app keeps serving; a failed migration fails the job
       # before anything is replaced.
@@ -63,13 +71,16 @@ jobs:
             localhost/omatko-glosuj-app:latest \
             bun scripts/migrate.ts
 
+      # Also removes an app container left in the database project by older
+      # deploys.
       - name: Replace app container
         run: |
-          podman ps -aq \
-            --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}" \
-            --filter "label=com.docker.compose.service=app" \
-            | xargs -r podman rm -f
-          podman compose up -d app
+          for project in "$APP_PROJECT" "$COMPOSE_PROJECT_NAME"; do
+            podman ps -aq \
+              --filter "label=com.docker.compose.project=${project}" \
+              --filter "label=com.docker.compose.service=app"
+          done | xargs -r podman rm -f
+          podman compose -p "$APP_PROJECT" -f docker-compose.app.yml up -d app
 
       - name: Prune old images
         run: podman image prune -f
