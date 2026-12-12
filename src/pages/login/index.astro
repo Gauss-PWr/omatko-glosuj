@@ -127,8 +127,37 @@ const error = result?.error ? errorMessage(result.error) : undefined;
     errorBox.hidden = false;
   }
 
+  // Remember the code on this device so it is prefilled after the session
+  // expires or the user logs out. A rejected code is forgotten again below.
+  const STORAGE_KEY = "omatko-code";
+  function readStoredCode(): string | null {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+  function storeCode(code: string) {
+    try {
+      localStorage.setItem(STORAGE_KEY, code);
+    } catch {}
+  }
+  function forgetCode() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+  }
+  if (errorBox.hidden) {
+    const saved = readStoredCode();
+    if (saved && saved.length === 8) input.value = saved;
+  } else {
+    forgetCode();
+  }
+
   // Prevent double submits and show progress.
   form.addEventListener("submit", () => {
+    const code = input.value.trim().toUpperCase();
+    if (code.length === 8) storeCode(code);
     submit.disabled = true;
     submit.textContent = "Logowanie…";
   });
