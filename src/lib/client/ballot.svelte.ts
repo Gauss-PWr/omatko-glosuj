@@ -38,6 +38,29 @@ export function restoreHideVoted(): void {
   } catch {}
 }
 
+const SKIPPED_KEY = "omatko-skipped-slots";
+
+/** Slots the user marked as not attended; kept on this device only. */
+export const skippedSlots = $state<Record<number, boolean>>({});
+
+export function restoreSkippedSlots(): void {
+  try {
+    const raw = localStorage.getItem(SKIPPED_KEY);
+    const ids: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(ids)) return;
+    for (const id of ids) if (typeof id === "number") skippedSlots[id] = true;
+  } catch {}
+}
+
+export function setSlotSkipped(slotId: number, skipped: boolean): void {
+  if (skipped) skippedSlots[slotId] = true;
+  else delete skippedSlots[slotId];
+  try {
+    const ids = Object.keys(skippedSlots).map(Number);
+    localStorage.setItem(SKIPPED_KEY, JSON.stringify(ids));
+  } catch {}
+}
+
 export function hydrateBallot(state: BallotState): void {
   ui.hydrations++;
   for (const key of Object.keys(slotPick)) delete slotPick[Number(key)];

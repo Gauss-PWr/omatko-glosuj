@@ -6,7 +6,12 @@
   import type { TalkCard } from "$lib/server/schedule";
   import type { Category } from "$lib/domain/vote";
   import { collapse, expand, ms } from "$lib/client/motion";
-  import { slotPick } from "$lib/client/ballot.svelte";
+  import {
+    slotPick,
+    skippedSlots,
+    restoreSkippedSlots,
+    setSlotSkipped,
+  } from "$lib/client/ballot.svelte";
 
   const TALK_CATEGORIES: Category[] = ["t_1", "t_2"];
 
@@ -29,6 +34,11 @@
   let now = $state(Date.now());
   const live = $derived(startMs <= now && now < endMs);
   const pickedId = $derived(slotPick[slotId] ?? null);
+  const skipped = $derived(!!skippedSlots[slotId] && pickedId == null);
+
+  $effect(() => {
+    restoreSkippedSlots();
+  });
 
   $effect(() => {
     const id = setInterval(() => {
@@ -58,8 +68,27 @@
     </p>
   </header>
 
+  {#if skipped}
+    <div
+      class="mt-2.5 flex items-center justify-between gap-3 rounded-[9px] border border-[color:var(--line)] px-3 py-2"
+      in:expand={{ duration: ms(320) }}
+      out:collapse={{ duration: ms(320) }}
+    >
+      <p class="text-sm text-[color:var(--muted-ink)]">
+        Pominięto: nie byłem/am na tym bloku.
+      </p>
+      <button
+        type="button"
+        class="h-9 shrink-0 rounded-lg border border-[color:var(--line)] px-3 text-xs font-bold text-[color:var(--muted-ink)] transition-colors duration-150 hover:bg-[var(--hover-tint)]"
+        onclick={() => setSlotSkipped(slotId, false)}
+      >
+        Cofnij
+      </button>
+    </div>
+  {/if}
+
   {#each talks as talk, index (talk.id)}
-    {#if pickedId == null || pickedId === talk.id}
+    {#if !skipped && (pickedId == null || pickedId === talk.id)}
       <div
         class="flex flex-col pt-2.5"
         in:expand={{ duration: ms(320) }}
@@ -142,4 +171,16 @@
       </div>
     {/if}
   {/each}
+
+  {#if pickedId == null && !skipped}
+    <div class="pt-2.5">
+      <button
+        type="button"
+        class="h-9 w-full rounded-lg border border-[color:var(--line)] px-3 text-xs font-bold text-[color:var(--muted-ink)] transition-colors duration-150 hover:bg-[var(--hover-tint)]"
+        onclick={() => setSlotSkipped(slotId, true)}
+      >
+        Nie byłem/am – pomiń
+      </button>
+    </div>
+  {/if}
 </section>
