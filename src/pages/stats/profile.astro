@@ -1,0 +1,132 @@
+---
+import { renderInline } from "$lib/markup";
+import { url } from "$lib/url";
+import { authorizeStats } from "$lib/server/stats-access";
+import { statsService } from "$lib/server";
+import { VOTER_GROUP_LABEL } from "$lib/domain/voter-group";
+import { parseStatsFilter, withStatsFilter } from "$lib/domain/stats-filter";
+import { number } from "$lib/stats-labels";
+import Layout from "../../layouts/Layout.astro";
+import VoterFilter from "../../components/VoterFilter.astro";
+
+const access = await authorizeStats(Astro.cookies.get("omatko-token")?.value);
+if (!access.authorized) {
+  return Astro.redirect(url(access.status === 401 ? "/login" : "/"));
+}
+
+const filter = parseStatsFilter(Astro.url.searchParams);
+const result = await statsService.getVoterProfiles(filter.groups, filter);
+const selection = filter.groups
+  .map((g) => VOTER_GROUP_LABEL[g].toLowerCase())
+  .join(", ");
+
+const fmt = (n: number) => n.toFixed(2);
+const signed = (n: number) => (n > 0 ? "+" : "") + n.toFixed(2);
+---
+
+<Layout title="Profile głosujących · OMatKo!!!">
+  <main class="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:pt-8">
+    <a
+      class="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-o-blue transition-colors hover:text-cyan-700"
+      href={withStatsFilter(url("/stats"), filter)}
+    >
+      <span aria-hidden="true">←</span>
+      Wszystkie statystyki
+    </a>
+
+    <header class="mb-6 mt-4">
+      <p class="text-sm font-bold tracking-wide text-o-blue">
+        OMatKo!!! · 2026
+      </p>
+      <h1 class="text-3xl font-bold tracking-tight text-[color:var(--ink)]">
+        Profile głosujących
+      </h1>
+      <p class="mt-1 max-w-3xl text-sm text-[color:var(--muted-ink)]">
+        Głosujący są grupowani według podobieństwa ocen. Od oceny każdej osoby
+        odejmowana jest jej średnia, więc liczy się gust, a nie surowość. Przy
+        każdej grupie widać prezentacje, które oceniła wyraźnie wyżej lub niżej
+        niż wszyscy pozostali. Pokazywane są tylko zbiorcze liczby.
+      </p>
+    </header>
+
+    <div class="mb-6">
+      <VoterFilter {filter} path={url("/stats/profile")} />
+      <p class="mt-2 text-xs text-[color:var(--muted-ink)]">
+        Uwzględnione głosy: {selection}.
+      </p>
+    </div>
+
+    {result.profiles.length === 0 ? (
+      <section class="theme-surface p-6">
+        <p class="text-sm text-[color:var(--muted-ink)]">
+          Za mało danych, by wyznaczyć profile. Potrzeba co najmniej kilku osób,
+          które oceniły po 3 wspólne prezentacje.
+        </p>
+      </section>
+    ) : (
+      <>
+        <p class="mb-4 text-sm text-[color:var(--muted-ink)]">
+          {number(result.votersClustered)} głosujących w{" "}
+          {result.profiles.length} grupach · rozdzielność grup (silhouette):{" "}
+          {fmt(result.silhouette)}
+          {result.votersExcluded > 0 &&
+            ` · pominięto ${number(result.votersExcluded)} (za mało porównywalnych ocen)`}
+        </p>
+        <div class="grid gap-4 md:grid-cols-2">
+          {result.profiles.map((profile, index) => (
+            <article class="theme-surface min-w-0 p-5">
+              <h2 class="text-lg font-semibold">
+                Grupa {index + 1}
+                <span class="ml-2 text-sm font-medium text-[color:var(--muted-ink)]">
+                  {number(profile.size)} os. · średnia ocena{" "}
+                  {fmt(profile.averageScore)}
+                </span>
+              </h2>
+              {[
+                { title: "Wyżej niż inni", items: profile.favourites },
+                { title: "Niżej niż inni", items: profile.disliked },
+              ].map(({ title, items }) => (
+                <section class="mt-4">
+                  <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-[color:var(--muted-ink)]">
+                    {title}
+                  </h3>
+                  {items.length === 0 ? (
+                    <p class="text-sm text-[color:var(--muted-ink)]">Brak.</p>
+                  ) : (
+                    <ol class="divide-y divide-zinc-100 dark:divide-zinc-700">
+                      {items.map((item) => (
+                        <li class="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+                          <div class="min-w-0 flex-1">
+                            <a
+                              class="block break-words font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
+                              href={withStatsFilter(
+                                url(`/stats/${item.presentationId}`),
+                                filter,
+                              )}
+                              set:html={renderInline(item.title)}
+                            />
+                            <p class="break-words text-sm text-[color:var(--muted-ink)]">
+                              {item.author} · {item.voters} os.
+                            </p>
+                          </div>
+                          <p class="shrink-0 text-right text-sm tabular-nums">
+                            <span class="block font-bold">
+                              {fmt(item.clusterMean)}
+                            </span>
+                            <span class="block text-xs text-[color:var(--muted-ink)]">
+                              {signed(item.clusterMean - item.overallMean)}
+                            </span>
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </section>
+              ))}
+            </article>
+          ))}
+        </div>
+      </>
+    )}
+  </main>
+</Layout>

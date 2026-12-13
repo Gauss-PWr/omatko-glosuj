@@ -1,17 +1,36 @@
-import { and, count, eq, inArray, max, sql } from "drizzle-orm";
-import { presentations, users, voteEvents, votes } from "$db/schema";
+import {
+  and,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  max,
+  or,
+  sql,
+} from "drizzle-orm";
+import { presentations, slots, users, voteEvents, votes } from "$db/schema";
 import {
   presentationType,
   type Track,
   type Type,
 } from "$lib/domain/presentation";
 import type { Category } from "$lib/domain/vote";
+import { clusterVoters } from "$lib/domain/clustering";
 import type { DrizzleDb } from "$db/types";
 import {
   VOTER_GROUPS,
   rolesOfGroups,
   type VoterGroup,
 } from "$lib/domain/voter-group";
+
+export type StatsOptions = {
+  /**
+   * Drop votes last cast before the presentation's slot started. Votes on
+   * presentations without a slot are kept.
+   */
+  afterStart?: boolean;
+};
 
 const CATEGORIES_BY_TYPE: Record<Type, readonly [Category, Category]> = {
   [presentationType.TALK]: ["t_1", "t_2"],
@@ -47,6 +66,47 @@ export type StatsOverview = {
   participantCount: number;
   totalVotes: number;
   leaderboards: Leaderboard[];
+};
+
+export type TimelineBucket = { start: Date; votes: number };
+
+export type VoteTimeline = {
+  bucketMinutes: number;
+  /** Votes per bucket by time of casting, oldest first, gaps filled. */
+  buckets: TimelineBucket[];
+  /** Start of the presentation's slot, when a single presentation is shown. */
+  slotStart: Date | null;
+};
+
+export type ProfilePresentation = {
+  presentationId: number;
+  title: string;
+  author: string;
+  type: Type;
+  track: Track | null;
+  /** Mean score (0-5) this cluster gave. */
+  clusterMean: number;
+  /** Mean score (0-5) of all clustered voters. */
+  overallMean: number;
+  /** Cluster members who rated it. */
+  voters: number;
+};
+
+export type VoterProfile = {
+  size: number;
+  /** Mean of the cluster's scores; shows generosity, not taste. */
+  averageScore: number;
+  /** Where the cluster rates above everyone else, strongest first. */
+  favourites: ProfilePresentation[];
+  /** Where it rates below everyone else, weakest first. */
+  disliked: ProfilePresentation[];
+};
+
+export type VoterProfiles = {
+  votersClustered: number;
+  votersExcluded: number;
+  silhouette: number;
+  profiles: VoterProfile[];
 };
 
 export type ScoreDistribution = {
@@ -115,6 +175,13 @@ function leaderboardOrder(a: LeaderboardEntry, b: LeaderboardEntry): number {
   );
 }
 
+/** Condition for votes cast once their presentation's slot had started. */
+function castAfterStart(options: StatsOptions) {
+  return options.afterStart
+    ? or(isNull(slots.id), gte(votes.updatedAt, slots.timestampStart))
+    : undefined;
+}
+
 export class StatsService {
   constructor(private readonly db: DrizzleDb) {}
 
@@ -131,8 +198,12 @@ export class StatsService {
    */
   async getOverview(
     groups: readonly VoterGroup[] = VOTER_GROUPS,
+    options: StatsOptions = {},
   ): Promise<StatsOverview> {
-    const voterRoles = inArray(users.role, rolesOfGroups(groups));
+    const voterRoles = and(
+      inArray(users.role, rolesOfGroups(groups)),
+      castAfterStart(options),
+    );
     const [presentationTotals] = await this.db
       .select({ presentationCount: count() })
       .from(presentations);
@@ -148,6 +219,8 @@ export class StatsService {
       })
       .from(votes)
       .innerJoin(users, eq(users.id, votes.userId))
+      .innerJoin(presentations, eq(presentations.id, votes.presentationId))
+      .leftJoin(slots, eq(slots.id, presentations.slotId))
       .where(voterRoles);
 
     const groupedVotes = await this.db
@@ -164,6 +237,7 @@ export class StatsService {
       .from(presentations)
       .innerJoin(votes, eq(votes.presentationId, presentations.id))
       .innerJoin(users, eq(users.id, votes.userId))
+      .leftJoin(slots, eq(slots.id, presentations.slotId))
       .where(voterRoles)
       .groupBy(presentations.id, votes.category);
 
@@ -240,6 +314,7 @@ export class StatsService {
   async getPresentationStats(
     presentationId: number,
     groups: readonly VoterGroup[] = VOTER_GROUPS,
+    options: StatsOptions = {},
   ): Promise<PresentationStats | null> {
     const [presentation] = await this.db
       .select({
@@ -264,10 +339,13 @@ export class StatsService {
       })
       .from(votes)
       .innerJoin(users, eq(users.id, votes.userId))
+      .innerJoin(presentations, eq(presentations.id, votes.presentationId))
+      .leftJoin(slots, eq(slots.id, presentations.slotId))
       .where(
         and(
           eq(votes.presentationId, presentationId),
           inArray(users.role, rolesOfGroups(groups)),
+          castAfterStart(options),
         ),
       )
       .groupBy(votes.category, votes.score);
@@ -313,6 +391,186 @@ export class StatsService {
         0,
       ),
       categories,
+    };
+  }
+
+  /**
+   * Votes over time, by the moment each current vote was last cast. Covers one
+   * presentation, or all of them when `presentationId` is omitted.
+   */
+  async getVoteTimeline(
+    groups: readonly VoterGroup[] = VOTER_GROUPS,
+    options: StatsOptions = {},
+    presentationId?: number,
+  ): Promise<VoteTimeline> {
+    const bucketMinutes = presentationId === undefined ? 60 : 5;
+    const width = bucketMinutes * 60;
+    const bucket =
+      sql<number>`floor(extract(epoch from ${votes.updatedAt}) / ${sql.raw(String(width))})`.mapWith(
+        Number,
+      );
+
+    const rows = await this.db
+      .select({ bucket, votes: count() })
+      .from(votes)
+      .innerJoin(users, eq(users.id, votes.userId))
+      .innerJoin(presentations, eq(presentations.id, votes.presentationId))
+      .leftJoin(slots, eq(slots.id, presentations.slotId))
+      .where(
+        and(
+          inArray(users.role, rolesOfGroups(groups)),
+          castAfterStart(options),
+          presentationId === undefined
+            ? undefined
+            : eq(votes.presentationId, presentationId),
+        ),
+      )
+      .groupBy(bucket);
+
+    let slotStart: Date | null = null;
+    if (presentationId !== undefined) {
+      const [slot] = await this.db
+        .select({ start: slots.timestampStart })
+        .from(presentations)
+        .innerJoin(slots, eq(slots.id, presentations.slotId))
+        .where(eq(presentations.id, presentationId))
+        .limit(1);
+      slotStart = slot?.start ?? null;
+    }
+
+    const byBucket = new Map(rows.map((r) => [r.bucket, r.votes]));
+    const keys = [...byBucket.keys()];
+    if (slotStart) keys.push(Math.floor(slotStart.getTime() / 1000 / width));
+    const buckets: TimelineBucket[] = [];
+    if (keys.length > 0) {
+      const first = Math.min(...keys);
+      const last = Math.max(...keys);
+      for (let key = first; key <= last; key++) {
+        buckets.push({
+          start: new Date(key * width * 1000),
+          votes: byBucket.get(key) ?? 0,
+        });
+      }
+    }
+    return { bucketMinutes, buckets, slotStart };
+  }
+
+  /**
+   * Clusters voters by how alike they rated presentations and links each
+   * cluster to the presentations it rated highest and lowest relative to the
+   * rest. Only aggregates are returned, never voter ids.
+   */
+  async getVoterProfiles(
+    groups: readonly VoterGroup[] = VOTER_GROUPS,
+    options: StatsOptions = {},
+  ): Promise<VoterProfiles> {
+    const rows = await this.db
+      .select({
+        userId: votes.userId,
+        presentationId: votes.presentationId,
+        score: votes.score,
+        title: presentations.title,
+        author: presentations.author,
+        type: presentations.type,
+        track: presentations.track,
+      })
+      .from(votes)
+      .innerJoin(users, eq(users.id, votes.userId))
+      .innerJoin(presentations, eq(presentations.id, votes.presentationId))
+      .leftJoin(slots, eq(slots.id, presentations.slotId))
+      .where(
+        and(
+          inArray(users.role, rolesOfGroups(groups)),
+          castAfterStart(options),
+        ),
+      );
+
+    // One score per voter and presentation: the mean of the categories.
+    const sums = new Map<string, { sum: number; n: number }>();
+    const meta = new Map<number, (typeof rows)[number]>();
+    for (const row of rows) {
+      const key = `${row.userId}:${row.presentationId}`;
+      const acc = sums.get(key) ?? { sum: 0, n: 0 };
+      acc.sum += row.score;
+      acc.n++;
+      sums.set(key, acc);
+      meta.set(row.presentationId, row);
+    }
+    const ratings = [...sums].map(([key, { sum, n }]) => {
+      const [userId, presentationId] = key.split(":").map(Number);
+      return {
+        userId: userId!,
+        presentationId: presentationId!,
+        score: sum / n,
+      };
+    });
+
+    const { clusters, silhouette, excluded } = clusterVoters(ratings);
+    const byUser = new Map<number, typeof ratings>();
+    for (const r of ratings) {
+      byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+    }
+    const clustered = new Set(clusters.flatMap((c) => c.members));
+
+    const overall = new Map<number, { sum: number; n: number }>();
+    for (const r of ratings) {
+      if (!clustered.has(r.userId)) continue;
+      const acc = overall.get(r.presentationId) ?? { sum: 0, n: 0 };
+      acc.sum += r.score;
+      acc.n++;
+      overall.set(r.presentationId, acc);
+    }
+
+    const profiles = clusters.map(({ members }) => {
+      const per = new Map<number, { sum: number; n: number }>();
+      let total = 0;
+      let count = 0;
+      for (const userId of members) {
+        for (const r of byUser.get(userId) ?? []) {
+          const acc = per.get(r.presentationId) ?? { sum: 0, n: 0 };
+          acc.sum += r.score;
+          acc.n++;
+          per.set(r.presentationId, acc);
+          total += r.score;
+          count++;
+        }
+      }
+      const entries = [...per]
+        .filter(([, { n }]) => n >= 2)
+        .map(([presentationId, { sum, n }]) => {
+          const info = meta.get(presentationId)!;
+          const all = overall.get(presentationId)!;
+          return {
+            presentationId,
+            title: info.title,
+            author: info.author,
+            type: info.type,
+            track: info.track,
+            clusterMean: roundedScore(sum / n),
+            overallMean: roundedScore(all.sum / all.n),
+            voters: n,
+          };
+        });
+      const lift = (e: ProfilePresentation) => e.clusterMean - e.overallMean;
+      return {
+        size: members.length,
+        averageScore: roundedScore(count === 0 ? 0 : total / count),
+        favourites: entries
+          .filter((e) => lift(e) > 0)
+          .sort((a, b) => lift(b) - lift(a) || b.voters - a.voters)
+          .slice(0, 5),
+        disliked: entries
+          .filter((e) => lift(e) < 0)
+          .sort((a, b) => lift(a) - lift(b) || b.voters - a.voters)
+          .slice(0, 5),
+      };
+    });
+
+    return {
+      votersClustered: clustered.size,
+      votersExcluded: excluded,
+      silhouette: roundedScore(silhouette),
+      profiles,
     };
   }
 }
