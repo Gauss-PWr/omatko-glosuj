@@ -17,6 +17,7 @@ import {
 } from "$lib/domain/presentation";
 import type { Category } from "$lib/domain/vote";
 import { clusterVoters } from "$lib/domain/clustering";
+import { findCoVotingGroups } from "$lib/domain/co-voting";
 import type { DrizzleDb } from "$db/types";
 import {
   VOTER_GROUPS,
@@ -100,6 +101,26 @@ export type VoterProfile = {
   favourites: ProfilePresentation[];
   /** Where it rates below everyone else, weakest first. */
   disliked: ProfilePresentation[];
+};
+
+export type CoVotingPresentation = {
+  presentationId: number;
+  title: string;
+  author: string;
+  /** Group members who voted early and high on it. */
+  members: number;
+  /** Mean score (0-5) of those members. */
+  groupMean: number;
+  /** Mean score (0-5) of everyone else who rated it, and how many. */
+  othersMean: number | null;
+  others: number;
+};
+
+export type CoVotingGroupStats = {
+  /** User ids, so staff can look the people up. */
+  members: number[];
+  density: number;
+  presentations: CoVotingPresentation[];
 };
 
 export type VoterProfiles = {
@@ -573,5 +594,81 @@ export class StatsService {
       silhouette: roundedScore(silhouette),
       profiles,
     };
+  }
+
+  /**
+   * Groups of voters who gave matching high scores to the same presentations
+   * before those started. Only presentations with a slot can be voted on early.
+   */
+  async getCoVotingGroups(
+    groups: readonly VoterGroup[] = VOTER_GROUPS,
+  ): Promise<CoVotingGroupStats[]> {
+    const rows = await this.db
+      .select({
+        userId: votes.userId,
+        presentationId: votes.presentationId,
+        score: votes.score,
+        title: presentations.title,
+        author: presentations.author,
+        early: sql<boolean>`${votes.updatedAt} < ${slots.timestampStart}`,
+      })
+      .from(votes)
+      .innerJoin(users, eq(users.id, votes.userId))
+      .innerJoin(presentations, eq(presentations.id, votes.presentationId))
+      .innerJoin(slots, eq(slots.id, presentations.slotId))
+      .where(inArray(users.role, rolesOfGroups(groups)));
+
+    // One score per voter and presentation: the mean of the categories.
+    type Cell = { sum: number; n: number; early: boolean };
+    const cells = new Map<string, Cell>();
+    const meta = new Map<number, { title: string; author: string }>();
+    for (const row of rows) {
+      const key = `${row.userId}:${row.presentationId}`;
+      const cell = cells.get(key) ?? { sum: 0, n: 0, early: true };
+      cell.sum += row.score;
+      cell.n++;
+      cell.early &&= row.early;
+      cells.set(key, cell);
+      meta.set(row.presentationId, { title: row.title, author: row.author });
+    }
+    const all = [...cells].map(([key, cell]) => {
+      const [userId, presentationId] = key.split(":").map(Number);
+      return {
+        userId: userId!,
+        presentationId: presentationId!,
+        score: cell.sum / cell.n,
+        early: cell.early,
+      };
+    });
+
+    const found = findCoVotingGroups(all.filter((v) => v.early));
+    return found.map((group) => {
+      const members = new Set(group.members);
+      return {
+        members: group.members,
+        density: roundedScore(group.density),
+        presentations: group.presentations.map(({ presentationId }) => {
+          const votesOn = all.filter(
+            (v) => v.presentationId === presentationId,
+          );
+          const inGroup = votesOn.filter(
+            (v) => members.has(v.userId) && v.early && v.score >= 4,
+          );
+          const others = votesOn.filter((v) => !members.has(v.userId));
+          const mean = (list: typeof votesOn) =>
+            list.reduce((sum, v) => sum + v.score, 0) / list.length;
+          const info = meta.get(presentationId)!;
+          return {
+            presentationId,
+            title: info.title,
+            author: info.author,
+            members: inGroup.length,
+            groupMean: roundedScore(mean(inGroup)),
+            othersMean: others.length === 0 ? null : roundedScore(mean(others)),
+            others: others.length,
+          };
+        }),
+      };
+    });
   }
 }

@@ -362,3 +362,34 @@ describe("voter profiles", () => {
     expect(result.votersClustered).toBe(0);
   });
 });
+
+describe("co-voting groups", () => {
+  test("finds friends who all voted high before the start", async () => {
+    const start = new Date("2026-12-12T10:00:00Z");
+    await db.insert(slots).values({
+      timestampStart: start,
+      timestampEnd: new Date("2026-12-12T10:30:00Z"),
+    });
+    const [slot] = await db.select().from(slots);
+    await db.update(presentations).set({ slotId: slot!.id });
+    await db.delete(votes);
+    const early = new Date("2026-12-12T09:00:00Z");
+    await db.insert(votes).values(
+      [1, 2, 3].flatMap((userId) =>
+        [1, 2, 3].flatMap((presentationId) =>
+          (["t_1", "t_2"] as const).map((category) => ({
+            userId,
+            presentationId,
+            category,
+            score: 5,
+            updatedAt: early,
+          })),
+        ),
+      ),
+    );
+    const [group, ...rest] = await stats.getCoVotingGroups();
+    expect(rest).toEqual([]);
+    expect(group?.members).toEqual([1, 2, 3]);
+    expect(group?.presentations[0]).toMatchObject({ members: 3, groupMean: 5 });
+  });
+});

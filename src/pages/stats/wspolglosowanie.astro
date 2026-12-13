@@ -1,0 +1,124 @@
+---
+import { renderInline } from "$lib/markup";
+import { url } from "$lib/url";
+import { authorizeStats } from "$lib/server/stats-access";
+import { statsService } from "$lib/server";
+import { VOTER_GROUP_LABEL } from "$lib/domain/voter-group";
+import {
+  HIGH_SCORE,
+  MAX_GAP,
+  MIN_GROUP,
+  MIN_SHARED,
+} from "$lib/domain/co-voting";
+import { parseStatsFilter, withStatsFilter } from "$lib/domain/stats-filter";
+import { number } from "$lib/stats-labels";
+import Layout from "../../layouts/Layout.astro";
+import VoterFilter from "../../components/VoterFilter.astro";
+
+const access = await authorizeStats(Astro.cookies.get("omatko-token")?.value);
+if (!access.authorized) {
+  return Astro.redirect(url(access.status === 401 ? "/login" : "/"));
+}
+
+const filter = parseStatsFilter(Astro.url.searchParams);
+const groups = await statsService.getCoVotingGroups(filter.groups);
+const selection = filter.groups
+  .map((g) => VOTER_GROUP_LABEL[g].toLowerCase())
+  .join(", ");
+
+const fmt = (n: number) => n.toFixed(2);
+---
+
+<Layout title="Wspólne głosowanie przed startem · OMatKo!!!">
+  <main class="mx-auto max-w-5xl px-4 pb-12 pt-6 sm:pt-8">
+    <a
+      class="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-o-blue transition-colors hover:text-cyan-700"
+      href={withStatsFilter(url("/stats"), filter)}
+    >
+      <span aria-hidden="true">←</span>
+      Wszystkie statystyki
+    </a>
+
+    <header class="mb-6 mt-4">
+      <p class="text-sm font-bold tracking-wide text-o-blue">
+        OMatKo!!! · 2026
+      </p>
+      <h1 class="text-3xl font-bold tracking-tight text-[color:var(--ink)]">
+        Wspólne głosowanie przed startem
+      </h1>
+      <p class="mt-1 max-w-3xl text-sm text-[color:var(--muted-ink)]">
+        Dwie osoby są powiązane, gdy na co najmniej {MIN_SHARED} prezentacjach
+        obie oddały głos przed rozpoczęciem bloku, obie dały co najmniej{" "}
+        {HIGH_SCORE}i ich oceny różnią się o najwyżej {MAX_GAP}. Powiązane osoby
+        tworzą grupę (min. {MIN_GROUP} osoby). To tylko wskazówka: znajomi
+        często po prostu chodzą na te same referaty.
+      </p>
+    </header>
+
+    <div class="mb-6">
+      <VoterFilter
+        {filter}
+        path={url("/stats/wspolglosowanie")}
+        showTime={false}
+      />
+      <p class="mt-2 text-xs text-[color:var(--muted-ink)]">
+        Uwzględnione głosy: {selection}. Osoby są oznaczone numerem użytkownika.
+      </p>
+    </div>
+
+    {groups.length === 0 ? (
+      <section class="theme-surface p-6">
+        <p class="text-sm text-[color:var(--muted-ink)]">
+          Nie znaleziono grup spełniających kryteria.
+        </p>
+      </section>
+    ) : (
+      <div class="grid gap-4 md:grid-cols-2">
+        {groups.map((group, index) => (
+          <article class="theme-surface min-w-0 p-5">
+            <h2 class="text-lg font-semibold">
+              Grupa {index + 1}
+              <span class="ml-2 text-sm font-medium text-[color:var(--muted-ink)]">
+                {number(group.members.length)} os. · spójność{" "}
+                {fmt(group.density)}
+              </span>
+            </h2>
+            <p class="mt-2 break-words text-sm text-[color:var(--muted-ink)]">
+              Użytkownicy: {group.members.map((id) => `#${id}`).join(", ")}
+            </p>
+            <h3 class="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-[color:var(--muted-ink)]">
+              Wspólnie wcześnie ocenione
+            </h3>
+            <ol class="divide-y divide-zinc-100 dark:divide-zinc-700">
+              {group.presentations.slice(0, 8).map((item) => (
+                <li class="flex items-center gap-3 py-2 first:pt-0 last:pb-0">
+                  <div class="min-w-0 flex-1">
+                    <a
+                      class="block break-words font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
+                      href={withStatsFilter(
+                        url(`/stats/${item.presentationId}`),
+                        filter,
+                      )}
+                      set:html={renderInline(item.title)}
+                    />
+                    <p class="break-words text-sm text-[color:var(--muted-ink)]">
+                      {item.author} · {item.members} z {group.members.length}{" "}
+                      os.
+                    </p>
+                  </div>
+                  <p class="shrink-0 text-right text-sm tabular-nums">
+                    <span class="block font-bold">{fmt(item.groupMean)}</span>
+                    <span class="block text-xs text-[color:var(--muted-ink)]">
+                      reszta:{" "}
+                      {item.othersMean === null ? "–" : fmt(item.othersMean)}
+                    </span>
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </article>
+        ))}
+      </div>
+    )}
+  </main>
+</Layout>
