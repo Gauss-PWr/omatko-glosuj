@@ -11,9 +11,11 @@ interface Props {
   filter: StatsFilter;
   /** Page path without a query; the filter is kept in `?g=` and `?s=`. */
   path: string;
+  /** Hide the early-vote chip where it does not apply. */
+  showTime?: boolean;
 }
 
-const { filter, path } = Astro.props;
+const { filter, path, showTime = true } = Astro.props;
 
 function hrefForGroup(group: VoterGroup): string {
   return withStatsFilter(path, {
@@ -59,23 +61,25 @@ const off =
       );
     })}
   </div>
-  <div
-    class="flex flex-wrap items-center gap-2"
-    role="group"
-    aria-label="Moment oddania głosu"
-  >
-    <span class="text-xs font-semibold uppercase tracking-wide text-[color:var(--muted-ink)]">
-      Czas:
-    </span>
-    <a
-      href={hrefForStart}
-      aria-current={filter.afterStart ? "true" : undefined}
-      class:list={[chip, filter.afterStart ? on : off]}
+  {showTime && (
+    <div
+      class="flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Moment oddania głosu"
     >
-      <span aria-hidden="true" class="w-3 text-center text-xs">
-        {filter.afterStart ? "✓" : ""}
+      <span class="text-xs font-semibold uppercase tracking-wide text-[color:var(--muted-ink)]">
+        Czas:
       </span>
-      Bez głosów sprzed rozpoczęcia prezentacji
-    </a>
-  </div>
+      <a
+        href={hrefForStart}
+        aria-current={filter.afterStart ? "true" : undefined}
+        class:list={[chip, filter.afterStart ? on : off]}
+      >
+        <span aria-hidden="true" class="w-3 text-center text-xs">
+          {filter.afterStart ? "✓" : ""}
+        </span>
+        Bez głosów sprzed rozpoczęcia prezentacji
+      </a>
+    </div>
+  )}
 </div>
