@@ -1,0 +1,119 @@
+---
+import type { VoteTimeline } from "$lib/server/services/stats";
+
+interface Props {
+  timeline: VoteTimeline;
+}
+
+const { timeline } = Astro.props;
+const { buckets, slotStart, bucketMinutes } = timeline;
+
+const W = 640;
+const H = 180;
+const PAD = { top: 12, right: 8, bottom: 28, left: 32 };
+const plotW = W - PAD.left - PAD.right;
+const plotH = H - PAD.top - PAD.bottom;
+
+const max = Math.max(1, ...buckets.map((b) => b.votes));
+const slot = plotW / Math.max(1, buckets.length);
+const barW = Math.max(1, slot - (slot > 6 ? 2 : 0));
+const y = (v: number) => PAD.top + plotH - (v / max) * plotH;
+
+const tz = "Europe/Warsaw";
+const dayHour = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: tz,
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const hour = new Intl.DateTimeFormat("pl-PL", {
+  timeZone: tz,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+// About 5 labels along the axis.
+const every = Math.max(1, Math.ceil(buckets.length / 5));
+
+const startIndex = slotStart
+  ? (slotStart.getTime() - buckets[0]!.start.getTime()) /
+    (bucketMinutes * 60_000)
+  : null;
+---
+
+{buckets.length === 0 ? (
+  <p class="rounded-[9px] bg-[var(--hover-tint)] px-3 py-4 text-sm text-[color:var(--muted-ink)]">
+    Brak głosów do pokazania.
+  </p>
+) : (
+  <figure>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      class="h-auto w-full"
+      role="img"
+      aria-label={`Wykres liczby głosów w czasie, maksimum ${max} w odstępie ${bucketMinutes} minut`}
+    >
+      <line
+        x1={PAD.left}
+        x2={W - PAD.right}
+        y1={y(0)}
+        y2={y(0)}
+        stroke="currentColor"
+        class="text-[color:var(--line)]"
+      />
+      <text
+        x={PAD.left - 6}
+        y={y(max) + 4}
+        text-anchor="end"
+        class="fill-[color:var(--muted-ink)] text-[10px]"
+      >
+        {max}
+      </text>
+      <text
+        x={PAD.left - 6}
+        y={y(0) + 4}
+        text-anchor="end"
+        class="fill-[color:var(--muted-ink)] text-[10px]"
+      >
+        0
+      </text>
+      {buckets.map((bucket, i) => (
+        <>
+          <rect
+            x={PAD.left + i * slot}
+            y={y(bucket.votes)}
+            width={barW}
+            height={y(0) - y(bucket.votes)}
+            rx="1.5"
+            class="fill-o-blue"
+          >
+            <title>
+                {dayHour.format(bucket.start)}: {bucket.votes}
+              </title>
+          </rect>
+          {i % every === 0 && (
+            <text
+              x={PAD.left + i * slot + barW / 2}
+              y={H - 8}
+              text-anchor="middle"
+              class="fill-[color:var(--muted-ink)] text-[10px]"
+            >
+              {(bucketMinutes >= 60 ? dayHour : hour).format(bucket.start)}
+            </text>
+          )}
+        </>
+      ))}
+      {startIndex !== null && (
+        <line
+          x1={PAD.left + startIndex * slot}
+          x2={PAD.left + startIndex * slot}
+          y1={PAD.top}
+          y2={y(0)}
+          stroke-dasharray="4 3"
+          class="stroke-o-orange"
+          stroke-width="2"
+        />
+      )}
+    </svg>
+  </figure>
+)}

@@ -2,15 +2,15 @@
 import { renderInline } from "$lib/markup";
 import { url } from "$lib/url";
 import { categoryLabel, number } from "$lib/stats-labels";
-import { withVoterGroups, type VoterGroup } from "$lib/domain/voter-group";
+import { withStatsFilter, type StatsFilter } from "$lib/domain/stats-filter";
 import type { LeaderboardEntry } from "$lib/server/services/stats";
 
 interface Props {
   entries: LeaderboardEntry[];
-  groups: readonly VoterGroup[];
+  filter: StatsFilter;
 }
 
-const { entries, groups } = Astro.props;
+const { entries, filter } = Astro.props;
 ---
 
 <ol class="divide-y divide-zinc-100 dark:divide-zinc-700">
@@ -22,7 +22,7 @@ const { entries, groups } = Astro.props;
       <div class="min-w-0 flex-1">
         <a
           class="block break-words font-semibold text-[color:var(--ink)] underline-offset-4 hover:text-o-blue hover:underline"
-          href={withVoterGroups(url(`/stats/${entry.presentationId}`), groups)}
+          href={withStatsFilter(url(`/stats/${entry.presentationId}`), filter)}
           set:html={renderInline(entry.title)}
         />
         <p class="break-words text-sm text-[color:var(--muted-ink)]">

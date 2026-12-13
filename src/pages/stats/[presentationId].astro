@@ -4,13 +4,11 @@ import { url } from "$lib/url";
 import type { Type } from "$lib/domain/presentation";
 import { authorizeStats } from "$lib/server/stats-access";
 import { statsService } from "$lib/server";
-import {
-  VOTER_GROUP_LABEL,
-  parseVoterGroups,
-  withVoterGroups,
-} from "$lib/domain/voter-group";
+import { VOTER_GROUP_LABEL } from "$lib/domain/voter-group";
+import { parseStatsFilter, withStatsFilter } from "$lib/domain/stats-filter";
 import { categoryLabel } from "$lib/stats-labels";
 import Layout from "../../layouts/Layout.astro";
+import VoteTimeline from "../../components/VoteTimeline.astro";
 import VoterFilter from "../../components/VoterFilter.astro";
 
 const access = await authorizeStats(Astro.cookies.get("omatko-token")?.value);
@@ -23,9 +21,17 @@ if (!Number.isSafeInteger(presentationId) || presentationId < 0) {
   return Astro.redirect(url("/stats"));
 }
 
-const groups = parseVoterGroups(Astro.url.searchParams.get("g"));
-const stats = await statsService.getPresentationStats(presentationId, groups);
+const filter = parseStatsFilter(Astro.url.searchParams);
+const { groups } = filter;
+const stats = await statsService.getPresentationStats(
+  presentationId,
+  groups,
+  filter,
+);
 if (!stats) Astro.response.status = 404;
+const timeline = stats
+  ? await statsService.getVoteTimeline(groups, filter, presentationId)
+  : null;
 
 const typeLabel: Record<Type, string> = {
   talk: "Referat",
@@ -52,7 +58,7 @@ const categoryStats = stats?.categories.map((category) => ({
   <main class="mx-auto max-w-4xl px-4 pb-12 pt-6 sm:pt-8">
     <a
       class="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-o-blue transition-colors hover:text-cyan-700"
-      href={withVoterGroups(url("/stats"), groups)}
+      href={withStatsFilter(url("/stats"), filter)}
     >
       <span aria-hidden="true">←</span>
       Wszystkie statystyki
@@ -60,7 +66,7 @@ const categoryStats = stats?.categories.map((category) => ({
 
     {stats && (
       <div class="mt-4">
-        <VoterFilter {groups} path={url(`/stats/${presentationId}`)} />
+        <VoterFilter {filter} path={url(`/stats/${presentationId}`)} />
         <p class="mt-2 text-xs text-[color:var(--muted-ink)]">
           Uwzględnione głosy:{" "}
           {groups.map((g) => VOTER_GROUP_LABEL[g].toLowerCase()).join(", ")}.
@@ -135,6 +141,24 @@ const categoryStats = stats?.categories.map((category) => ({
             </article>
           ))}
         </section>
+
+        {timeline && (
+          <section aria-labelledby="timeline-heading" class="mb-6">
+            <h2
+              id="timeline-heading"
+              class="mb-1 text-2xl font-semibold text-[color:var(--ink)]"
+            >
+              Głosy w czasie
+            </h2>
+            <p class="mb-4 text-sm text-[color:var(--muted-ink)]">
+              Liczba głosów w odstępach {timeline.bucketMinutes} min. Linia
+              oznacza początek bloku prezentacji.
+            </p>
+            <article class="theme-surface p-5">
+              <VoteTimeline {timeline} />
+            </article>
+          </section>
+        )}
 
         <section aria-labelledby="distribution-heading">
           <div class="mb-4">

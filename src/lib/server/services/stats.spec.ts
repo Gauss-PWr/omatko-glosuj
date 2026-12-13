@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { and, eq } from "drizzle-orm";
 import type { DrizzleDb } from "$db/types";
 import { createTestDb } from "$db/testing";
-import { presentations, users, voteEvents, votes } from "$db/schema";
+import { presentations, slots, users, voteEvents, votes } from "$db/schema";
 import { StatsService } from "./stats";
 
 let db: DrizzleDb;
@@ -306,5 +306,51 @@ describe("filtering by voter group", () => {
 
   test("totals of presentations ignore the filter", async () => {
     expect((await stats.getOverview(["helper"])).presentationCount).toBe(4);
+  });
+});
+
+describe("votes cast before the presentation started", () => {
+  test("afterStart drops votes last cast before the slot began", async () => {
+    const start = new Date("2026-12-12T10:00:00Z");
+    await db.insert(slots).values({
+      timestampStart: start,
+      timestampEnd: new Date("2026-12-12T10:30:00Z"),
+    });
+    const [slot] = await db.select().from(slots);
+    await db
+      .update(presentations)
+      .set({ slotId: slot!.id })
+      .where(eq(presentations.id, 1));
+    // Presentation 1: user 1 voted early, user 2 after the start.
+    await db
+      .update(votes)
+      .set({ updatedAt: new Date("2026-12-12T09:00:00Z") })
+      .where(eq(votes.userId, 1));
+    await db
+      .update(votes)
+      .set({ updatedAt: new Date("2026-12-12T10:10:00Z") })
+      .where(eq(votes.userId, 2));
+
+    const all = await stats.getPresentationStats(1);
+    const late = await stats.getPresentationStats(1, undefined, {
+      afterStart: true,
+    });
+    expect(all?.totalVotes).toBe(4);
+    expect(late?.totalVotes).toBe(2);
+
+    const overview = await stats.getOverview(undefined, { afterStart: true });
+    // Presentations without a slot are never filtered out.
+    expect(overview.totalVotes).toBe(
+      (await stats.getOverview()).totalVotes - 2,
+    );
+  });
+
+  test("timeline counts votes per bucket and marks the slot start", async () => {
+    const t = (iso: string) => new Date(iso);
+    await db.update(votes).set({ updatedAt: t("2026-12-12T10:01:00Z") });
+    const timeline = await stats.getVoteTimeline();
+    expect(timeline.bucketMinutes).toBe(60);
+    expect(timeline.buckets.reduce((n, b) => n + b.votes, 0)).toBe(9);
+    expect(timeline.slotStart).toBeNull();
   });
 });

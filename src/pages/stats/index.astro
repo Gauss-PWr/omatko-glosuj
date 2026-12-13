@@ -2,13 +2,11 @@
 import { url } from "$lib/url";
 import { authorizeStats } from "$lib/server/stats-access";
 import { statsService } from "$lib/server";
-import {
-  VOTER_GROUP_LABEL,
-  parseVoterGroups,
-  withVoterGroups,
-} from "$lib/domain/voter-group";
+import { VOTER_GROUP_LABEL } from "$lib/domain/voter-group";
+import { parseStatsFilter, withStatsFilter } from "$lib/domain/stats-filter";
 import { groupLabel, number } from "$lib/stats-labels";
 import Layout from "../../layouts/Layout.astro";
+import VoteTimeline from "../../components/VoteTimeline.astro";
 import LeaderboardList from "../../components/LeaderboardList.astro";
 import VoterFilter from "../../components/VoterFilter.astro";
 
@@ -17,8 +15,10 @@ if (!access.authorized) {
   return Astro.redirect(url(access.status === 401 ? "/login" : "/"));
 }
 
-const groups = parseVoterGroups(Astro.url.searchParams.get("g"));
-const stats = await statsService.getOverview(groups);
+const filter = parseStatsFilter(Astro.url.searchParams);
+const { groups } = filter;
+const stats = await statsService.getOverview(groups, filter);
+const timeline = await statsService.getVoteTimeline(groups, filter);
 const selection = groups
   .map((g) => VOTER_GROUP_LABEL[g].toLowerCase())
   .join(", ");
@@ -49,16 +49,24 @@ const SHORT = 5;
         kategorii (maksymalnie 50 punktów). W rankingu uwzględniane są
         prezentacje ocenione w obu kategoriach.
       </p>
-      <a
-        class="mt-3 inline-flex min-h-9 items-center text-sm font-semibold text-o-blue underline-offset-4 hover:underline"
-        href={url("/stats/aktywnosc")}
-      >
-        Aktywność użytkowników →
-      </a>
+      <div class="mt-3 flex flex-wrap gap-x-5">
+        <a
+          class="inline-flex min-h-9 items-center text-sm font-semibold text-o-blue underline-offset-4 hover:underline"
+          href={url("/stats/aktywnosc")}
+        >
+          Aktywność użytkowników →
+        </a>
+        <a
+          class="inline-flex min-h-9 items-center text-sm font-semibold text-o-blue underline-offset-4 hover:underline"
+          href={withStatsFilter(url("/stats/profile"), filter)}
+        >
+          Profile głosujących →
+        </a>
+      </div>
     </header>
 
     <div class="mb-6">
-      <VoterFilter groups={groups} path={url("/stats")} />
+      <VoterFilter {filter} path={url("/stats")} />
       <p class="mt-2 text-xs text-[color:var(--muted-ink)]">
         Liczby i rankingi poniżej uwzględniają tylko głosy: {selection}.
       </p>
@@ -104,6 +112,21 @@ const SHORT = 5;
       </article>
     </section>
 
+    <section aria-labelledby="timeline-heading" class="mb-8">
+      <h2
+        id="timeline-heading"
+        class="mb-1 text-2xl font-semibold text-[color:var(--ink)]"
+      >
+        Głosy w czasie
+      </h2>
+      <p class="mb-4 text-sm text-[color:var(--muted-ink)]">
+        Liczba głosów według godziny oddania.
+      </p>
+      <article class="theme-surface p-5">
+        <VoteTimeline {timeline} />
+      </article>
+    </section>
+
     <section aria-labelledby="leaderboards-heading">
       <div class="mb-4">
         <h2
@@ -130,14 +153,14 @@ const SHORT = 5;
             ) : (
               <LeaderboardList
                 entries={leaderboard.entries.slice(0, SHORT)}
-                {groups}
+                {filter}
               />
             )}
             <a
               class="mt-4 inline-flex min-h-9 items-center text-sm font-semibold text-o-blue underline-offset-4 hover:underline"
-              href={withVoterGroups(
+              href={withStatsFilter(
                 url(`/stats/ranking/${leaderboard.group}`),
-                groups,
+                filter,
               )}
             >
               Pełny ranking
