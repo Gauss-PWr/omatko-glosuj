@@ -456,7 +456,7 @@ export class StatsService {
   }
 
   /**
-   * Clusters voters by how alike they rated presentations and links each
+   * Clusters voters by how alike they rated talks (posters are ignored) and links each
    * cluster to the presentations it rated highest and lowest relative to the
    * rest. Only aggregates are returned, never voter ids.
    */
@@ -480,6 +480,7 @@ export class StatsService {
       .leftJoin(slots, eq(slots.id, presentations.slotId))
       .where(
         and(
+          eq(presentations.type, presentationType.TALK),
           inArray(users.role, rolesOfGroups(groups)),
           castAfterStart(options),
         ),

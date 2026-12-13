@@ -64,4 +64,20 @@ describe("clusterVoters", () => {
     expect(result.excluded).toBe(2);
     expect(result.clusters.flatMap((c) => c.members)).not.toContain(7);
   });
+
+  test("never forms a cluster of fewer than 3 voters", () => {
+    const result = clusterVoters(
+      ratings({
+        1: [5, 5, 1, 1],
+        2: [4, 4, 0, 1],
+        3: [5, 4, 2, 2],
+        4: [1, 1, 5, 5],
+        5: [0, 1, 4, 4],
+        6: [2, 1, 5, 4],
+        7: [5, 1, 5, 1],
+      }),
+    );
+    for (const cluster of result.clusters)
+      expect(cluster.members.length).toBeGreaterThanOrEqual(3);
+  });
 });
