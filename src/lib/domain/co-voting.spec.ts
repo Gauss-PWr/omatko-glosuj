@@ -1,5 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { findCoVotingGroups, type EarlyVote } from "./co-voting";
+import {
+  DEFAULT_OPTIONS,
+  findCoVotingGroups,
+  parseCoVotingOptions,
+  type EarlyVote,
+} from "./co-voting";
 
 const vote = (
   userId: number,
@@ -39,10 +44,28 @@ describe("findCoVotingGroups", () => {
     expect(findCoVotingGroups(gap)[0]!.members).toEqual([1, 2, 3]);
   });
 
-  test("needs 3 voters and 3 shared presentations", () => {
+  test("needs 3 voters and the minimum of shared presentations", () => {
     const pair = [1, 2].flatMap((u) => [10, 11, 12].map((p) => vote(u, p, 5)));
     expect(findCoVotingGroups(pair)).toEqual([]);
-    const few = [1, 2, 3].flatMap((u) => [10, 11].map((p) => vote(u, p, 5)));
+    const few = [1, 2, 3].flatMap((u) => [10].map((p) => vote(u, p, 5)));
     expect(findCoVotingGroups(few)).toEqual([]);
+    expect(
+      findCoVotingGroups(few, { ...DEFAULT_OPTIONS, minShared: 1 }),
+    ).toHaveLength(1);
+  });
+
+  test("looser options find more groups", () => {
+    const mild = [1, 2, 3].flatMap((u) => [10, 11].map((p) => vote(u, p, 3)));
+    expect(findCoVotingGroups(mild)).toEqual([]);
+    expect(
+      findCoVotingGroups(mild, { ...DEFAULT_OPTIONS, highScore: 3 }),
+    ).toHaveLength(1);
+  });
+
+  test("parses options and ignores invalid values", () => {
+    expect(parseCoVotingOptions(new URLSearchParams("h=3&d=x&m=99"))).toEqual({
+      ...DEFAULT_OPTIONS,
+      highScore: 3,
+    });
   });
 });

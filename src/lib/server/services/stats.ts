@@ -17,7 +17,11 @@ import {
 } from "$lib/domain/presentation";
 import type { Category } from "$lib/domain/vote";
 import { clusterVoters } from "$lib/domain/clustering";
-import { findCoVotingGroups } from "$lib/domain/co-voting";
+import {
+  DEFAULT_OPTIONS,
+  findCoVotingGroups,
+  type CoVotingOptions,
+} from "$lib/domain/co-voting";
 import type { DrizzleDb } from "$db/types";
 import {
   VOTER_GROUPS,
@@ -602,6 +606,7 @@ export class StatsService {
    */
   async getCoVotingGroups(
     groups: readonly VoterGroup[] = VOTER_GROUPS,
+    options: CoVotingOptions = DEFAULT_OPTIONS,
   ): Promise<CoVotingGroupStats[]> {
     const rows = await this.db
       .select({
@@ -641,7 +646,10 @@ export class StatsService {
       };
     });
 
-    const found = findCoVotingGroups(all.filter((v) => v.early));
+    const found = findCoVotingGroups(
+      all.filter((v) => v.early),
+      options,
+    );
     return found.map((group) => {
       const members = new Set(group.members);
       return {
@@ -652,7 +660,8 @@ export class StatsService {
             (v) => v.presentationId === presentationId,
           );
           const inGroup = votesOn.filter(
-            (v) => members.has(v.userId) && v.early && v.score >= 4,
+            (v) =>
+              members.has(v.userId) && v.early && v.score >= options.highScore,
           );
           const others = votesOn.filter((v) => !members.has(v.userId));
           const mean = (list: typeof votesOn) =>

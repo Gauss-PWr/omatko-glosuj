@@ -4,12 +4,7 @@ import { url } from "$lib/url";
 import { authorizeStats } from "$lib/server/stats-access";
 import { statsService } from "$lib/server";
 import { VOTER_GROUP_LABEL } from "$lib/domain/voter-group";
-import {
-  HIGH_SCORE,
-  MAX_GAP,
-  MIN_GROUP,
-  MIN_SHARED,
-} from "$lib/domain/co-voting";
+import { MIN_GROUP, parseCoVotingOptions } from "$lib/domain/co-voting";
 import { parseStatsFilter, withStatsFilter } from "$lib/domain/stats-filter";
 import { number } from "$lib/stats-labels";
 import Layout from "../../layouts/Layout.astro";
@@ -21,7 +16,36 @@ if (!access.authorized) {
 }
 
 const filter = parseStatsFilter(Astro.url.searchParams);
-const groups = await statsService.getCoVotingGroups(filter.groups);
+const options = parseCoVotingOptions(Astro.url.searchParams);
+const groups = await statsService.getCoVotingGroups(filter.groups, options);
+const base = withStatsFilter(url("/stats/wspolglosowanie"), filter);
+const sep = base.includes("?") ? "&" : "?";
+function tweak(change: Partial<Record<"h" | "d" | "m", number>>): string {
+  const next = {
+    h: options.highScore,
+    d: options.maxGap,
+    m: options.minShared,
+    ...change,
+  };
+  return `${base}${sep}h=${next.h}&d=${next.d}&m=${next.m}`;
+}
+const looser = [
+  {
+    label: "min. 1 wspólna prezentacja",
+    href: tweak({ m: Math.max(1, options.minShared - 1) }),
+    show: options.minShared > 1,
+  },
+  {
+    label: "ocena od 3",
+    href: tweak({ h: Math.max(1, options.highScore - 1) }),
+    show: options.highScore > 1,
+  },
+  {
+    label: "różnica do 2",
+    href: tweak({ d: options.maxGap + 1 }),
+    show: options.maxGap < 5,
+  },
+].filter((l) => l.show);
 const selection = filter.groups
   .map((g) => VOTER_GROUP_LABEL[g].toLowerCase())
   .join(", ");
@@ -47,11 +71,11 @@ const fmt = (n: number) => n.toFixed(2);
         Wspólne głosowanie przed startem
       </h1>
       <p class="mt-1 max-w-3xl text-sm text-[color:var(--muted-ink)]">
-        Dwie osoby są powiązane, gdy na co najmniej {MIN_SHARED} prezentacjach
-        obie oddały głos przed rozpoczęciem bloku, obie dały co najmniej{" "}
-        {HIGH_SCORE}i ich oceny różnią się o najwyżej {MAX_GAP}. Powiązane osoby
-        tworzą grupę (min. {MIN_GROUP} osoby). To tylko wskazówka: znajomi
-        często po prostu chodzą na te same referaty.
+        Dwie osoby są powiązane, gdy na co najmniej {options.minShared}{" "}
+        prezentacjach obie oddały głos przed rozpoczęciem bloku, obie dały co
+        najmniej {options.highScore}, a ich oceny różnią się o najwyżej{" "}
+        {options.maxGap}. Powiązane osoby tworzą grupę (min. {MIN_GROUP} osoby).
+        To tylko wskazówka: znajomi często po prostu chodzą na te same referaty.
       </p>
     </header>
 
@@ -65,6 +89,24 @@ const fmt = (n: number) => n.toFixed(2);
         Uwzględnione głosy: {selection}. Osoby są oznaczone numerem użytkownika.
       </p>
     </div>
+
+    <p class="mb-4 flex flex-wrap items-center gap-2 text-sm text-[color:var(--muted-ink)]">
+      Poluzuj kryteria:
+      {looser.map((l) => (
+        <a
+          href={l.href}
+          class="inline-flex min-h-9 items-center rounded-full border border-[color:var(--line)] px-3.5 font-semibold hover:border-o-blue"
+        >
+          {l.label}
+        </a>
+      ))}
+      <a
+        href={base}
+        class="inline-flex min-h-9 items-center px-2 font-semibold text-o-blue underline-offset-4 hover:underline"
+      >
+        Domyślne
+      </a>
+    </p>
 
     {groups.length === 0 ? (
       <section class="theme-surface p-6">

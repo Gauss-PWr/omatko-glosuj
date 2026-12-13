@@ -15,10 +15,39 @@ export type EarlyVote = {
   score: number;
 };
 
-export const HIGH_SCORE = 4;
-export const MAX_GAP = 1;
-export const MIN_SHARED = 3;
+export type CoVotingOptions = {
+  /** Lowest score that counts as a boost. */
+  highScore: number;
+  /** Largest allowed score difference between two linked voters. */
+  maxGap: number;
+  /** Early, matching presentations needed to link two voters. */
+  minShared: number;
+};
+
+export const DEFAULT_OPTIONS: CoVotingOptions = {
+  highScore: 4,
+  maxGap: 1,
+  minShared: 2,
+};
 export const MIN_GROUP = 3;
+
+/** Reads `?h=`, `?d=` and `?m=`; invalid values fall back to the defaults. */
+export function parseCoVotingOptions(params: URLSearchParams): CoVotingOptions {
+  const read = (key: string, min: number, max: number, fallback: number) => {
+    const value = Number(params.get(key));
+    return params.get(key) !== null &&
+      Number.isInteger(value) &&
+      value >= min &&
+      value <= max
+      ? value
+      : fallback;
+  };
+  return {
+    highScore: read("h", 1, 5, DEFAULT_OPTIONS.highScore),
+    maxGap: read("d", 0, 5, DEFAULT_OPTIONS.maxGap),
+    minShared: read("m", 1, 10, DEFAULT_OPTIONS.minShared),
+  };
+}
 
 export type CoVotingGroup = {
   members: number[];
@@ -32,22 +61,24 @@ export type CoVotingGroup = {
 function sharedCount(
   a: ReadonlyMap<number, number>,
   b: ReadonlyMap<number, number>,
+  maxGap: number,
 ): number {
   let shared = 0;
   const [small, large] = a.size <= b.size ? [a, b] : [b, a];
   for (const [presentationId, score] of small) {
     const other = large.get(presentationId);
-    if (other !== undefined && Math.abs(score - other) <= MAX_GAP) shared++;
+    if (other !== undefined && Math.abs(score - other) <= maxGap) shared++;
   }
   return shared;
 }
 
 export function findCoVotingGroups(
   votes: readonly EarlyVote[],
+  { highScore, maxGap, minShared }: CoVotingOptions = DEFAULT_OPTIONS,
 ): CoVotingGroup[] {
   const byUser = new Map<number, Map<number, number>>();
   for (const { userId, presentationId, score } of votes) {
-    if (score < HIGH_SCORE) continue;
+    if (score < highScore) continue;
     const own = byUser.get(userId) ?? new Map<number, number>();
     own.set(presentationId, score);
     byUser.set(userId, own);
@@ -66,7 +97,8 @@ export function findCoVotingGroups(
     for (let j = i + 1; j < users.length; j++) {
       const a = users[i]!;
       const b = users[j]!;
-      if (sharedCount(byUser.get(a)!, byUser.get(b)!) < MIN_SHARED) continue;
+      if (sharedCount(byUser.get(a)!, byUser.get(b)!, maxGap) < minShared)
+        continue;
       linked.add(`${a}:${b}`);
       parent.set(find(a), find(b));
     }
