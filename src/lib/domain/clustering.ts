@@ -29,7 +29,7 @@ export const MIN_RATED = 3;
 export const MIN_VOTERS = 6;
 export const MAX_CLUSTERS = 6;
 /** Fewer voters than this per cluster is noise rather than a profile. */
-export const MIN_CLUSTER_SIZE = 2;
+export const MIN_CLUSTER_SIZE = 3;
 
 type Vector = Float64Array;
 
@@ -213,8 +213,12 @@ export function clusterVoters(
     let run: { labels: number[]; inertia: number } | null = null;
     for (let r = 0; r < restarts; r++) {
       const attempt = kmeans(vectors, k, mulberry32(seed + k * 1000 + r));
+      const sizes = new Array<number>(k).fill(0);
+      for (const l of attempt.labels) sizes[l]!++;
+      if (sizes.some((size) => size < MIN_CLUSTER_SIZE)) continue;
       if (!run || attempt.inertia < run.inertia) run = attempt;
     }
+    if (!run) continue;
     const score = silhouette(vectors, run!.labels, k);
     if (!best || score > best.score) best = { labels: run!.labels, k, score };
   }

@@ -354,3 +354,11 @@ describe("votes cast before the presentation started", () => {
     expect(timeline.slotStart).toBeNull();
   });
 });
+
+describe("voter profiles", () => {
+  test("ignore posters", async () => {
+    const result = await stats.getVoterProfiles();
+    expect(result.profiles).toEqual([]);
+    expect(result.votersClustered).toBe(0);
+  });
+});
